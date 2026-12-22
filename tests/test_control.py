@@ -39,6 +39,9 @@ class Drawer(Counter):
         return {"canvas": [{"type": "text", "text": self.n}, {"type": "image", "png": base64.b64encode(png()).decode()}], "on": {"shake": "add"}}
 
 
+SHIPPED = json.loads((PLUGIN / "backend/firmware.json").read_text(encoding="utf-8"))
+
+
 @pytest.fixture
 def iris(tmp_path):
     with Harness(PLUGIN, home=tmp_path) as h:
@@ -106,7 +109,9 @@ def test_what_is_asked_of_the_device_is_taken_once(iris):
         assert device.done[0] == sent
     with pytest.raises(errors.Invalid):
         panel(h, "device.do", iris="iris-1", do="explode")
-    with pytest.raises(errors.Refused):
+    device.said["version"] = SHIPPED["version"]
+    device.ask()
+    with pytest.raises(errors.Refused):  # it has the newest program
         panel(h, "device.do", iris="iris-1", do="update")
 
 
@@ -228,6 +233,11 @@ def test_an_old_program_is_not_asked_what_it_cannot_do(iris):
     with pytest.raises(errors.Refused):
         panel(h, "device.do", iris="iris-1", do="tap")
     assert panel(h, "devices.list")["devices"][0]["new"] is False
+
+
+def test_the_program_this_version_names_is_one_a_device_would_take():
+    assert SHIPPED["path"] == f"/iris/iris-{SHIPPED['version']}.bin" and SHIPPED["bytes"] > 1_000_000
+    assert len(SHIPPED["sha256"]) == 64 and set(SHIPPED["sha256"]) <= set("0123456789abcdef")
 
 
 def test_a_newer_program_is_offered_and_asked_for_once(iris):
