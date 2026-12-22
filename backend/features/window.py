@@ -1,117 +1,164 @@
-"""`nix.iris@1`: what Iris shows now, and what a touch does. The device keeps nothing: where the person is lives here.
+"""`nix.iris@1`, the device's side: what Iris shows now, what a touch does, its pictures and its glass. The device keeps
+nothing: where the person is lives here.
 
-`view.get` waits until there is something new to draw, so a change in a plugin reaches the glass at once. `view.act`
-answers with what to draw after the touch; the same `turn` twice (the answer was lost on the way) acts once.
+`view.get` waits until there is something new, so a change in a plugin, a setting or an order reaches the device at
+once. `view.act` answers with what to draw after the touch; the same `turn` twice (the answer was lost) acts once.
 """
 
 from __future__ import annotations
 
-import threading
+import base64
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
-from ech0_plugin import errors
-from ech0_plugin.platform import contracts
+from ech0_plugin import File, errors
 
 from ..domain import home
+from ..domain.glass import png
+from ..domain.settings import carried
 from ..domain.view import LANGUAGES, clean, seal, words
+from .devices import Device, Devices
 
-IRIS, FACES, VERSION = "nix.iris", "nix.faces", 1
-FOLDER = Path(__file__).resolve().parents[2]
+FACES, VERSION = "nix.faces", 1
 WAIT_MOST = 25.0
 ACT_TIMEOUT = 20.0
 GET_TIMEOUT = 8.0
 DESCRIBE_TIMEOUT = 3.0
 AGAIN = 5.0          # seconds before a face that failed is asked again
-DEVICES_MOST = 16
-
-
-class _Device:
-    def __init__(self) -> None:
-        self.face = ""      # the plugin whose face is on; "" is the home
-        self.turn = ""      # the last touch that was carried
 
 
 class Window:
-    def __init__(self, ctx: Any, now: Callable[[], datetime] = datetime.now) -> None:
+    def __init__(self, ctx: Any, devices: Devices, now: Callable[[], datetime] = datetime.now) -> None:
         self.ctx = ctx
+        self.devices = devices
         self.now = now
-        self.changed = threading.Condition()
-        self.version = 0
-        self.over = False
-        self.devices: OrderedDict[str, _Device] = OrderedDict()
 
-    def tell(self, *_: Any) -> None:
-        """Something may look different: every device that waits looks again."""
-        with self.changed:
-            self.version += 1
-            self.changed.notify_all()
-
-    def stop(self) -> None:
-        self.over = True
-        self.tell()
-
-    def _device(self, iris: str) -> _Device:
-        with self.changed:
-            found = self.devices.setdefault(iris, _Device())
-            self.devices.move_to_end(iris)
-            while len(self.devices) > DEVICES_MOST:
-                self.devices.popitem(last=False)
-            return found
+    def told(self, payload: Any = None) -> None:
+        """`FaceChanged`: a face looks different. With {"show": true} it is put on the glass."""
+        plugin = self.ctx.caller()
+        if isinstance(payload, dict) and payload.get("show") is True and plugin in self.ctx.listed(FACES, VERSION):
+            for device in list(self.devices.all.values()):
+                device.face, device.shown = plugin, None
+        self.devices.tell()
 
     # ---- the contract ------------------------------------------------------------------------------------------------
 
-    def get(self, iris: str, language: str = "es", seen: str = "", wait: float = 0) -> dict[str, Any]:
-        device, until = self._device(iris), time.monotonic() + min(max(float(wait), 0), WAIT_MOST)
-        while True:
-            version = self.version
-            view, refresh = self.draw(device, language)
-            tag = seal(view)
-            if tag != seen:
-                return {"seen": tag, "view": view}
-            left = until - time.monotonic()
-            if left <= 0 or self.over:
-                return {"seen": tag}
-            with self.changed:
-                if self.version == version:
-                    self.changed.wait(left if refresh is None else min(left, refresh))
+    def get(self, iris: str, language: str = "es", seen: str = "", wait: float = 0, kept: str = "",
+            device: dict[str, Any] | None = None) -> dict[str, Any]:
+        one, until = self.devices.of(iris), time.monotonic() + min(max(float(wait), 0), WAIT_MOST)
+        if device is None:
+            one.said = {}  # its program is from before 0.4.0
+        one.language = language
+        self.devices.heard(one, device)
+        with self.devices.changed:
+            one.asking += 1
+            one.question += 1
+            mine = one.question
+            self.devices.changed.notify_all()
+        try:
+            while True:
+                version = self.devices.version
+                view, refresh = self.draw(one, language)
+                if mine != one.question:
+                    return {"seen": seen or seal(view)}
+                answer, news = self._answer(one, view, seen, kept)
+                left = until - time.monotonic()
+                if news or left <= 0 or self.devices.over:
+                    return answer
+                if one.shown:
+                    refresh = min(refresh or WAIT_MOST, max(one.shown[1] - time.monotonic(), 0) + 0.02)
+                with self.devices.changed:
+                    if self.devices.version == version:
+                        self.devices.changed.wait(left if refresh is None else min(left, refresh))
+        finally:
+            with self.devices.changed:
+                one.asking -= 1
+            if mine == one.question:
+                one.heard = time.monotonic()
+                self.devices.left(one)
+
+    def _answer(self, one: Device, view: dict[str, Any], seen: str, kept: str) -> tuple[dict[str, Any], bool]:
+        """The answer, and whether it brings anything the device does not have."""
+        answer: dict[str, Any] = {"seen": seal(view)}
+        if answer["seen"] != seen:
+            answer["view"] = view
+        if one.new:
+            self.devices.drew(one, answer["seen"])
+            behaviour = carried(one.settings)
+            if behaviour["kept"] != kept:
+                answer["device"] = behaviour
+            orders = self.devices.take(one)
+            if orders:
+                answer["orders"] = orders
+        return answer, len(answer) > 1
 
     def act(self, iris: str, do: str, language: str = "es", value: str = "", turn: str = "") -> dict[str, Any]:
-        device = self._device(iris)
-        if not turn or turn != device.turn:
-            device.turn = turn
+        one = self.devices.of(iris)
+        self.devices.heard(one, None)
+        if not turn or turn != one.turn:
+            one.turn = turn
             try:
-                self._carry(device, do, value, language)
+                self._carry(one, do, value, language)
             finally:
-                self.tell()
-        view, _ = self.draw(device, language)
-        return {"seen": seal(view), "view": view}
+                self.devices.tell()
+        view, _ = self.draw(one, language)
+        found = {"seen": seal(view), "view": view}
+        if one.new:
+            self.devices.drew(one, found["seen"])
+        return found
+
+    def image(self, iris: str, name: str) -> Any:
+        data = self.devices.pictures.get(name)
+        if data is None:
+            raise errors.Invalid("no picture has that name")
+        return File("picture.png", "image/png", data)
+
+    def glass(self, iris: str, wide: int = 0, data: str = "", seen: str = "") -> dict[str, Any]:
+        """The device's answer to «look»; without data, it has nothing it may show now."""
+        try:
+            picture = png(base64.b64decode(data, validate=True), wide) if data else None
+        except ValueError:
+            picture = None
+        if data and picture is None:
+            raise errors.Invalid("it is no picture of the glass")
+        self.devices.pictured(self.devices.of(iris), picture, seen)
+        return {}
 
     def table(self) -> dict[str, Callable[..., Any]]:
-        described = contracts.load(FOLDER, IRIS, VERSION)
-
-        def checked(operation: str, does: Callable[..., Any]) -> Callable[..., Any]:
-            return lambda **given: does(**contracts.check_arguments(described, operation, given))
-
-        return {"view.get": checked("view.get", self.get), "view.act": checked("view.act", self.act)}
+        return {"view.get": self.get, "view.act": self.act, "image.get": self.image, "glass.put": self.glass}
 
     # ---- the faces ---------------------------------------------------------------------------------------------------
 
-    def _carry(self, device: _Device, do: str, value: str, language: str) -> None:
+    def _carry(self, device: Device, do: str, value: str, language: str) -> None:
+        if device.shown:
+            device.touched, device.shown = {"do": do, "value": value}, None
+            return  # it was the AI's to hear; what was under it is there again
         if do == home.HOME:
             device.face = ""
+        elif do == home.LIST:
+            device.face = home.LIST
         elif do.startswith(home.FACE):
             device.face = do[len(home.FACE):]
-        elif device.face and not do.startswith("@"):
+        elif not do.startswith("@"):
+            face = self.where(device)
+            if not face:
+                return
             try:
-                self.ctx.call(FACES, VERSION, "act", {"do": do, "value": value, "language": language},
-                              plugin=device.face, timeout=ACT_TIMEOUT)
+                self.ctx.call(FACES, VERSION, "act", {"do": do, "value": value, "language": language}, plugin=face,
+                              timeout=ACT_TIMEOUT)
             except errors.CallError as err:
-                self.ctx.log.warning(f"the face of {device.face} refused «{do[:40]}»: {type(err).__name__}")
+                self.ctx.log.warning(f"the face of {face} refused «{do[:40]}»: {type(err).__name__}")
+
+    def where(self, device: Device) -> str:
+        """The plugin whose face is on; "" is Iris's own home. One that was taken out meanwhile is left; one that only
+        starts again is waited for."""
+        there = self.ctx.listed(FACES, VERSION)
+        if device.face and device.face != home.LIST and device.face not in there:
+            device.face = ""
+        first = device.settings["home"]
+        return "" if device.face == home.LIST else device.face or (first if first in there and device.new else "")
 
     def faces(self, language: str) -> list[tuple[str, str, str]]:
         """Every face but this plugin's own, by its title."""
@@ -124,20 +171,28 @@ class Window:
                           words(said.get("note"), language) or ""))
         return sorted(found, key=lambda face: face[1].casefold())
 
-    def draw(self, device: _Device, language: str) -> tuple[dict[str, Any], float | None]:
+    def draw(self, device: Device, language: str) -> tuple[dict[str, Any], float | None]:
         language = language if language in LANGUAGES else "es"
-        face = device.face
-        if face and face not in self.ctx.listed(FACES, VERSION):
-            face = device.face = ""   # it was taken out meanwhile; one that only starts again is waited for
+        if device.shown and device.shown[1] <= time.monotonic():
+            device.shown = None
+        if device.shown:
+            return device.shown[0], None
+        face = self.where(device)
         if not face:
             view, refresh, _ = clean(home.view(self.now(), self.faces(language), language), language, own=True)
+            if device.face == home.LIST:
+                view["back"] = home.HOME
             return view, refresh
         try:
             view, refresh, _ = self.ask(face, language)
         except errors.CallError:
             view, refresh = {"pieces": [{"type": "text", "tone": "soft", "text": {
                 "es": "Esta cara no contesta", "en": "This face does not answer"}[language]}], "title": face}, AGAIN
-        view.setdefault("back", home.HOME)
+        if "canvas" in view and not device.new:
+            view = {"title": view.get("title") or face, "pieces": [{"type": "text", "tone": "soft", "text": {
+                "es": "Esta cara necesita el Iris nuevo", "en": "This face needs the new Iris"}[language]}]}
+        # From the face Iris starts on, back is the list of all of them.
+        view.setdefault("back", home.HOME if device.face else home.LIST)
         return view, refresh
 
     def ask(self, face: str, language: str) -> tuple[dict[str, Any], float | None, list[str]]:
@@ -145,7 +200,7 @@ class Window:
         said = self.ctx.call(FACES, VERSION, "describe", {}, plugin=face, timeout=DESCRIBE_TIMEOUT)
         title = words(said.get("title"), language) if isinstance(said, dict) else None
         answer = self.ctx.call(FACES, VERSION, "get", {"language": language}, plugin=face, timeout=GET_TIMEOUT)
-        view, refresh, problems = clean(answer, language, title=title or face)
+        view, refresh, problems = clean(answer, language, title=title or face, keep=self.devices.keep_picture)
         if not title:
             problems.insert(0, 'describe answers {"title": {"es": ..., "en": ...}}')
         return view, refresh, problems

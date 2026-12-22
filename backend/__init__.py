@@ -1,27 +1,38 @@
-"""Iris by NIX (Plugin API 4): the interface of Iris, the round device. The device only draws and tells what is touched
-(`nix.iris@1`, through the door, with the person's session); what there is to see comes from here and from the faces of
-the other plugins (`nix.faces@1`). Changing one of them changes Iris, with no new program in the device.
+"""Iris by NIX (Plugin API 4): the whole of Iris, the round device. The device only draws and tells what happens to it
+(`nix.iris@1`, through the door, with the person's session). What there is to see comes from here and from the faces of
+the other plugins (`nix.faces@1`); how it behaves, and its program, are changed from here too.
 
-features/window.py is the contract the device talks to, features/making.py the AI's two tools, domain/ the rules.
+features/window.py is what the device talks to, features/panel.py the page «Iris» of ECH0, features/making.py the AI's
+tools, features/devices.py what the three share, domain/ the rules.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from ech0_plugin.platform import contracts, live
+
 from .domain import home
 from .features import making
+from .features.devices import Devices
+from .features.panel import Panel
 from .features.window import FACES, VERSION, Window
+
+FOLDER = Path(__file__).resolve().parents[1]
 
 
 def setup(ctx):
-    window = Window(ctx)
-    ctx.provide("nix.iris", 1, window.table())
+    devices = Devices(ctx.data_dir, ctx.log, lambda: live.push(ctx, "nix.iris"))
+    window = Window(ctx, devices)
+    table = {**window.table(), **Panel(devices, window).table()}
+    contracts.provide(ctx, contracts.load(FOLDER, "nix.iris", 1), table)
     # The home is a face too: this plugin defines the contract, so it gives one.
     ctx.provide(FACES, VERSION, {
         "describe": lambda: {"title": {"es": "Inicio", "en": "Home"}},
         "get": lambda language="es": home.view(window.now(), window.faces(language), language),
         "act": lambda do, value="", language="es": None,
     })
-    making.add(ctx, window)
-    ctx.on_event("FaceChanged", window.tell)
-    ctx.on_directory(window.tell)
-    ctx.on_stop(window.stop)
+    making.add(ctx, window, devices)
+    ctx.on_event("FaceChanged", window.told)
+    ctx.on_directory(lambda _seen: devices.tell())
+    ctx.on_stop(devices.stop)

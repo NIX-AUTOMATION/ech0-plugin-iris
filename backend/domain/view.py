@@ -1,4 +1,5 @@
-"""A view: what Iris draws. A closed set of pieces in plain data, so the device needs no new program for a new face.
+"""A view: what Iris draws. Either `pieces`, a closed set that places itself, or a `canvas` (canvas.py), where the face
+puts every text, shape and picture. Plain data, so the device needs no new program for a new face.
 
 `clean` turns whatever a face answered into a view the device can draw, and says in words what it had to leave out:
 the device trusts it, and whoever makes a face reads the words with the tool `check`.
@@ -8,8 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
+
+from .canvas import TALL_MOST, SIDE, Canvas
+from .sounds import notes
 
 LANGUAGES = ("es", "en")
 SIZES = ("small", "normal", "big", "huge")
@@ -18,7 +22,8 @@ PIECES_MOST = 30
 TEXT_MOST = 600      # one piece of text
 LABEL_MOST = 60      # a title, a button, a row
 DO_MOST = 120
-ALL_TEXT_MOST = 6000  # together: the device reads an answer of 16 KB
+ALL_TEXT_MOST = 6000  # together
+BYTES_MOST = 48_000   # as JSON: the device reads an answer of 64 KB
 OWN = "@"            # an action that starts with it is Iris's own, never a face's
 
 # Which keys each piece has, and which of them it needs.
@@ -29,7 +34,10 @@ PIECES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "ring": (frozenset({"value", "tone"}), frozenset({"value"})),
     "input": (frozenset({"text", "ask", "do"}), frozenset({"text", "do"})),
 }
-VIEW_KEYS = frozenset({"title", "back", "busy", "refresh", "pieces"})
+FREE_KEYS = frozenset({"canvas", "background", "tall"})
+VIEW_KEYS = frozenset({"title", "back", "busy", "refresh", "pieces", "on", "awake", "wake", "sound"}) | FREE_KEYS
+# What the person does with the whole glass, the side buttons or the device itself.
+MOMENTS = ("tap", "hold", "left", "right", "up", "down", "upper", "lower", "shake")
 
 # The letters the device has (Inter, Latin). Others would be holes on the glass.
 _ODD = {0x131, 0x152, 0x153, 0x2C6, 0x2DA, 0x2DC, 0x2022, 0x2026, 0x2032, 0x2033, 0x2039, 0x203A, 0x2044, 0x20AC,
@@ -129,13 +137,73 @@ class _Cleaner:
         return out
 
 
-def clean(answer: object, language: str = "es", *, title: str | None = None, own: bool = False
-          ) -> tuple[dict[str, Any], float | None, list[str]]:
+def _pieces(c: _Cleaner, given: list[Any], own: bool) -> list[dict[str, Any]]:
+    if len(given) > PIECES_MOST:
+        c.say(f"a view has at most {PIECES_MOST} pieces: the rest is left out")
+    pieces, rings = [], 0
+    for i, one in enumerate(given[:PIECES_MOST]):
+        made = c.piece(one, f"piece {i + 1}", own)
+        if made is None:
+            continue
+        rings += made["type"] == "ring"
+        if made["type"] == "ring" and rings > 1:
+            c.say("a view has one ring")
+            continue
+        pieces.append(made)
+    return pieces
+
+
+def _free(c: _Cleaner, answer: Mapping[str, Any], view: dict[str, Any], own: bool,
+          keep: Callable[[str, bytes], None] | None) -> None:
+    canvas = Canvas(c, own, keep)
+    if "pieces" in answer:
+        c.say("a view has `pieces` or a `canvas`, not both: the pieces are left out")
+    view["canvas"] = canvas.clean(answer["canvas"])
+    if answer.get("background") is not None:
+        color = canvas.color(answer["background"], "`background`")
+        if color:
+            view["background"] = color
+    tall = canvas.number(answer, "tall", (SIDE, TALL_MOST, SIDE), "the view")
+    if tall != SIDE:
+        view["tall"] = tall
+    while view["canvas"] and len(json.dumps(view, ensure_ascii=False).encode()) > BYTES_MOST:
+        c.say(f"the canvas is over {BYTES_MOST // 1000} KB: its last things are left out")
+        del view["canvas"][-max(len(view["canvas"]) // 10, 1):]
+
+
+def _moments(c: _Cleaner, answer: Mapping[str, Any], view: dict[str, Any], own: bool) -> None:
+    on = answer.get("on")
+    if isinstance(on, Mapping):
+        found = {}
+        for key, does in on.items():
+            if key not in MOMENTS:
+                c.say(f"`on` has no `{key}`: it has {', '.join(MOMENTS)}")
+            elif c.do(does, f"`on.{key}`", own):
+                found[key] = does
+        if found:
+            view["on"] = found
+    elif on is not None:
+        c.say("`on` is an object: {\"shake\": \"what to do\"}")
+    for key in ("awake", "wake"):
+        if answer.get(key) is True:
+            view[key] = True
+    if answer.get("sound") is not None:
+        found = notes(answer["sound"])
+        if found:
+            view["sound"] = found
+        else:
+            c.say("`sound` is a name (ding, done, alarm, error) or up to 32 [hertz, milliseconds]")
+
+
+def clean(answer: object, language: str = "es", *, title: str | None = None, own: bool = False,
+          keep: Callable[[str, bytes], None] | None = None) -> tuple[dict[str, Any], float | None, list[str]]:
     """The view to draw, the seconds after which it is asked again (None: only when told), and what was wrong.
-    `title`: the one Iris puts on every face, which a face cannot change. `own`: it is Iris's own home."""
+    `title`: the one Iris puts on every face, which a face cannot change; a canvas draws its own. `own`: it is Iris's
+    own home. `keep` is given each picture, which the device asks for by its name."""
     c = _Cleaner(language if language in LANGUAGES else "es")
-    if not isinstance(answer, Mapping) or not isinstance(answer.get("pieces"), list):
-        return {"pieces": []}, None, ["a view is {\"pieces\": [...]}"]
+    free = isinstance(answer, Mapping) and isinstance(answer.get("canvas"), list)
+    if not isinstance(answer, Mapping) or not (free or isinstance(answer.get("pieces"), list)):
+        return {"pieces": []}, None, ["a view is {\"pieces\": [...]} or {\"canvas\": [...]}"]
     for key in answer:
         if key not in VIEW_KEYS:
             c.say(f"a view has no `{key}`")
@@ -149,20 +217,13 @@ def clean(answer: object, language: str = "es", *, title: str | None = None, own
             view["back"] = back
     if answer.get("busy") is True:
         view["busy"] = True
-    given = answer["pieces"]
-    if len(given) > PIECES_MOST:
-        c.say(f"a view has at most {PIECES_MOST} pieces: the rest is left out")
-    pieces, rings = [], 0
-    for i, one in enumerate(given[:PIECES_MOST]):
-        made = c.piece(one, f"piece {i + 1}", own)
-        if made is None:
-            continue
-        rings += made["type"] == "ring"
-        if made["type"] == "ring" and rings > 1:
-            c.say("a view has one ring")
-            continue
-        pieces.append(made)
-    view["pieces"] = pieces
+    _moments(c, answer, view, own)
+    if free:
+        _free(c, answer, view, own, keep)
+    else:
+        view["pieces"] = _pieces(c, answer["pieces"], own)
+        for key in FREE_KEYS & set(answer):
+            c.say(f"`{key}` goes with a `canvas`")
     refresh = answer.get("refresh")
     if refresh is not None and (isinstance(refresh, bool) or not isinstance(refresh, (int, float)) or refresh <= 0):
         c.say("`refresh` is a number of seconds")

@@ -1,27 +1,30 @@
 {
   "format": 1,
   "name": "iris",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "nix",
   "type": "plugin",
   "api": 4,
   "ech0": "0.38.0",
   "title": {"es": "Iris", "en": "Iris"},
   "summary": {
-    "es": "Lo que se ve en Iris, tu pantalla redonda.",
-    "en": "What shows on Iris, your round screen."
+    "es": "Tu pantalla redonda, controlada entera desde ECH0.",
+    "en": "Your round screen, all of it controlled from ECH0."
   },
   "description": {
-    "es": "Es la pantalla de Iris: el inicio con la hora y tus caras. Una cara es lo que otro plugin muestra en Iris; pídele a tu IA que te haga una y aparece sola, sin tocar el aparato. No usa internet y no guarda nada.",
-    "en": "It is the screen of Iris: the home with the time and your faces. A face is what another plugin shows on Iris; ask your AI to make you one and it appears by itself, without touching the device. It uses no internet and keeps nothing."
+    "es": "Todo lo de Iris se maneja desde aquí: lo que se ve, los toques, los botones, el brillo, el sonido y su programa. Otros plugins le ponen caras con el diseño que quieran, y tu IA puede mostrar algo en ella al momento o ver lo que muestra. Guarda en tu computadora el nombre y los ajustes de tu Iris.",
+    "en": "Everything about Iris is handled from here: what shows, the touches, the buttons, the brightness, the sound and its program. Other plugins give it faces with any design they want, and your AI can put something on it right away or see what it shows. It keeps the name and the settings of your Iris on your computer."
   },
   "licence": "MIT",
   "price": {"model": "free"},
   "permissions": {},
+  "full_access": {"panel": "ui/screen.js"},
+  "ui": {"settings": {"label": {"es": "Iris", "en": "Iris"}, "screen": "iris"}},
+  "placement": {"screens": {"iris": {"in": "settings"}}},
   "start": {"runtime": "python", "args": ["-m", "ech0_plugin"]},
   "platforms": ["macos", "linux", "windows"],
   "provides": [["nix.iris", 1], ["nix.faces", 1], ["nix.tools", 1]],
-  "consumes": [],
+  "consumes": [["nix.live", 1, "optional"]],
   "events": ["FaceChanged"],
   "icon": "icon.svg"
 }

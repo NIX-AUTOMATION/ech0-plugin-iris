@@ -1,9 +1,15 @@
 # A face for Iris
 
-Iris is a round touch screen (466 x 466 points, black background) the person keeps near. It runs no code of yours: it
-draws what a plugin says and tells the plugin what was touched. **A face is a plugin that provides `nix.faces@1`.**
-Its title shows on Iris's home; a touch opens it. Change the plugin and Iris changes at once: nothing is written to
-the device.
+Iris is a round touch screen (466 x 466 points, black background) the person keeps near, with a small speaker, two side
+buttons and a motion sensor. It runs no code of yours: it draws what a plugin says and tells the plugin what happened to
+it. **A face is a plugin that provides `nix.faces@1`.** Its title shows on Iris's home; a touch opens it. Change the
+plugin and Iris changes at once: nothing is written to the device.
+
+Two ways to draw. **`pieces`** place themselves: quick, for a list, a counter, a few buttons. **`canvas`** is free: every
+colour, shape, text, picture and movement where you put it. For anything with a design of its own, use the canvas.
+
+To put something on the glass only now, without a plugin (a message, a question, a picture), call `iris__show` with a
+view. Always look at the result with `iris__look`: it is the glass itself.
 
 ## Make one
 
@@ -12,6 +18,7 @@ the device.
    Do not describe `nix.faces` in a `connector.json`: that contract is Iris's.
 3. Write `backend/__init__.py` like the example, and install it with `plugin_install_local`.
 4. Call `iris__check` with the plugin's name. It answers with what Iris shows and a list of problems: leave it empty.
+   Then open it (or publish `FaceChanged` with `{"show": true}`) and see it with `iris__look`.
 
 ## A complete example: `backend/__init__.py`
 
@@ -54,16 +61,16 @@ def setup(ctx):
 | `act(do, value, language)` | nothing. It does what the touch asked; Iris calls `get` right after |
 
 - Something changed by itself (a timer, a message, another plugin)? `ctx.publish("FaceChanged", record=False)`, and
-  Iris asks again at once. Or put `"refresh": 60` in the view to be asked again after that many seconds (at least 5).
+  Iris asks again at once; `ctx.publish("FaceChanged", {"show": True}, record=False)` also puts this face on the
+  glass, whatever was there. Or put `"refresh": 60` in the view to be asked again after that many seconds (at least 5).
 - Something slow in `act`? Start it in a thread, answer at once, show `"busy": true` meanwhile, and publish
   `FaceChanged` when it is done.
 - The face keeps where the person is (a list, then one of its items) by itself, and answers `get` for that place.
 
-## The view
+## A view with pieces
 
-`{"pieces": [...], "back"?: "do", "busy"?: true, "refresh"?: seconds}`. The pieces go one under the other, centred,
-and scroll when they do not fit. The title comes from `describe`. The way back to the home is always there; `back`
-makes it call your `act` with that text instead, for a face with pages inside.
+`{"pieces": [...]}` and the common keys below. The pieces go one under the other, centred, and scroll when they do not
+fit. The title comes from `describe`.
 
 | Piece | Keys |
 |---|---|
@@ -74,9 +81,74 @@ makes it call your `act` with that text instead, for a face with pages inside.
 | `input` | `text` (the button), `ask` (the question over the keyboard), `do`: opens the keyboard and gives your `act` what was written as `value` |
 
 - `tone`: `ink` (the usual), `soft`, `quiet`, `live` (green: it goes well), `warn` (orange: look at this).
-- Any text may be a string, a number, or `{"es": ..., "en": ...}`. Latin letters only: no emoji.
-- `do` is your own word (up to 120 characters); put an id in it when a list needs one: `"open:42"`.
 - At most 30 pieces. Few and big is better: it is a small round screen, read from a distance.
 - The keyboard of Iris has no ñ or accents.
 
-What you may not do: draw pixels, play sound, or read the microphone. Iris cannot do that for a face yet.
+## A view with a canvas
+
+`{"canvas": [...], "background"?: colour, "tall"?: points}` and the common keys below. Nothing is drawn but what you
+say: no title, no arrow. Things are drawn in order, the last one on top.
+
+- Points: the glass is 466 x 466 and round (middle 233, 233; radius 233). **`x`, `y` is the middle of a thing**, 233 if
+  you leave it out. In the corners nothing is seen: at height `y` the glass is `2 * sqrt(233² - (y - 233)²)` wide.
+- Angles: 0 is at the top, clockwise; 90 is at the right.
+- A colour is `"#rrggbb"`, or a tone: `ink`, `soft`, `quiet`, `live`, `warn`, `tone` (a dark grey), `black`.
+- `tall`: a canvas longer than the glass (up to 4000) that scrolls.
+
+| Thing | Its keys |
+|---|---|
+| `text` | `text` (line breaks allowed), `size` (its height, 12 to 220; 28), `weight`: `light` or `regular`, `color`, `align`: `left`, `center`, `right` (with left or right, `x` is that edge), `w` (to break lines at that width) |
+| `text` that counts | instead of `text`, `"count": {"from": seconds, "to": seconds}`: Iris counts by itself, up or down, and shows m:ss; `end` is the `do` sent when it gets there |
+| `box` | `w`, `h`, `radius` (half of the side: a circle), `fill`, `line` (its edge's colour), `thick` |
+| `arc` | `r` (to its outer edge), `from`, `to` (angles), `thick`, `color`, `round`: true for round ends |
+| `line` | `points`: 2 to 60 `[x, y]`, `thick`, `color`, `round` |
+| `image` | `png`: a PNG in base64 (transparency works), at most 466 x 466 and 200 KB, and 500 KB in one view; `scale` (percent), `turn` (degrees) |
+| `slider` | `w`, `h` (taller than wide: it goes up), `value` 0 to 100, `color`, `track`, `do` |
+| `dial` | a slider on a circle: `r`, `from`, `to`, `thick`, `value`, `color`, `track`, `do` |
+
+Every thing may also have:
+
+- `do`: what your `act` gets when it is touched; `value` is then `"x,y"`, where. A slider or a dial gives its value (0 to
+  100) when the finger leaves it. `hold`: the same, for a long touch. A `box` with only `do` is a place to touch.
+- `opacity`: 0 to 100.
+- `id` and `glide`: a thing with the same `id` in the next view glides there from where it was in `glide` milliseconds.
+  This is how a needle, a level or a card moves when something changes.
+- `move`: up to 4 movements that run by themselves: `{"what", "to", "ms", "from"?, "delay"?, "repeat"?: true or how many
+  times, "back"?: true, "ease"?: "linear", "in", "out" or "both"}`. `what` is `x`, `y` or `opacity`; also `w`, `h` of a
+  box, `from`, `to` of an arc, `turn`, `scale` of an image. Breathing: `{"what": "opacity", "to": 30, "ms": 1500, "repeat":
+  true, "back": true}`.
+
+At most 80 things and 48 KB. A picture is sent once and kept: a view that comes again with the same one is quick. Let
+the device move things (`glide`, `move`, `count`) instead of sending a view many times a second: a view takes a moment.
+
+An example, the time in a ring that breathes:
+
+```python
+def get(language="es"):
+    now = datetime.now()
+    return {"background": "#0b1020", "refresh": 60 - now.second, "on": {"tap": "next"}, "canvas": [
+        {"type": "arc", "r": 226, "from": 0, "to": now.minute * 6, "thick": 12, "color": "#ff8a5c", "round": True,
+         "id": "minutes", "glide": 600, "move": {"what": "opacity", "to": 45, "ms": 2000, "repeat": True, "back": True}},
+        {"type": "text", "text": f"{now:%H:%M}", "y": 215, "size": 130, "weight": "light", "color": "ink"},
+        {"type": "text", "text": {"es": "toca para cambiar", "en": "touch to change"}, "y": 310, "size": 24, "color": "quiet"},
+    ]}
+```
+
+## Keys of any view
+
+| Key | What it does |
+|---|---|
+| `on` | what your `act` gets when something happens to the whole of it: `{"tap", "hold", "left", "right", "up", "down"` (a finger that slides that way)`, "upper", "lower"` (the side buttons)`, "shake"}` |
+| `sound` | played when this view comes: `ding`, `done`, `alarm`, `error`, or up to 32 notes `[[hertz, milliseconds], ...]` (0 hertz: silence) |
+| `wake` | true: the screen lights up for it |
+| `awake` | true: the screen does not go dark while it is on |
+| `back` | the `do` of going back, for a face with pages inside. Without it, back leads home |
+| `busy` | true: something is being done, and it shows |
+| `refresh` | seconds until it is asked again (5 or more) |
+
+- Sliding to the right and the lower side button go back, unless `on` takes them. Holding the lower button always opens
+  the device's own page, so nobody is ever locked in a face.
+- Any text may be a string, a number, or `{"es": ..., "en": ...}`. Latin letters only: no emoji (draw one, or use an image).
+- `do` is your own word (up to 120 characters); put an id in it when a list needs one: `"open:42"`.
+
+What Iris cannot do for a face yet: listen with its microphone, play a recording, or show video.

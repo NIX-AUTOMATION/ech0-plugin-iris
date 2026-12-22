@@ -7,7 +7,8 @@ from datetime import datetime
 from typing import Any
 
 SETTINGS = "@settings"  # the device's own page: which ECH0, sign out, another wifi
-HOME = "@home"
+HOME = "@home"         # where Iris starts: this, or the face the person chose
+LIST = "@faces"        # this one always
 FACE = "@face:"
 
 DAYS = {"es": ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"),

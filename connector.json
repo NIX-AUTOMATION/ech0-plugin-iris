@@ -4,20 +4,18 @@
     {
       "name": "nix.iris",
       "version": 1,
-      "summary": {"es": "Lo que Iris muestra y lo que le tocas", "en": "What Iris shows and what you touch on it"},
+      "summary": {"es": "Lo que Iris muestra, lo que le tocas y cómo se comporta", "en": "What Iris shows, what you touch on it and how it behaves"},
       "operations": [
-        {"name": "view.get", "kind": "read", "callers": ["screens"],
-         "fields": {"iris": {"type": "id", "required": true},
-                    "language": {"type": "enum", "values": ["es", "en"]},
-                    "seen": {"type": "text", "max": 32, "lines": false},
-                    "wait": {"type": "int", "min": 0, "max": 25}}},
-        {"name": "view.act", "kind": "write", "callers": ["screens"], "echo": "none",
-         "summary": {"es": "tocar algo en Iris", "en": "touch something on Iris"},
-         "fields": {"iris": {"type": "id", "required": true},
-                    "language": {"type": "enum", "values": ["es", "en"]},
-                    "turn": {"type": "text", "max": 24, "lines": false},
-                    "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true},
-                    "value": {"type": "text", "max": 500}}}
+        {"name": "view.get", "kind": "read", "callers": ["screens"], "fields": {"iris": {"type": "id", "required": true}, "language": {"type": "enum", "values": ["es", "en"]}, "seen": {"type": "text", "max": 32, "lines": false}, "wait": {"type": "int", "min": 0, "max": 25}, "kept": {"type": "text", "max": 32, "lines": false}, "device": {"type": "object", "max_bytes": 1024}}},
+        {"name": "view.act", "kind": "write", "callers": ["screens"], "echo": "none", "summary": {"es": "tocar algo en Iris", "en": "touch something on Iris"}, "fields": {"iris": {"type": "id", "required": true}, "language": {"type": "enum", "values": ["es", "en"]}, "turn": {"type": "text", "max": 24, "lines": false}, "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true}, "value": {"type": "text", "max": 500}}},
+        {"name": "image.get", "kind": "read", "callers": ["screens"], "answer": "file", "fields": {"iris": {"type": "id", "required": true}, "name": {"type": "id", "required": true}}},
+        {"name": "glass.put", "kind": "write", "callers": ["screens"], "echo": "none", "max_body": 1048576, "summary": {"es": "lo que se ve en Iris", "en": "what shows on Iris"}, "fields": {"iris": {"type": "id", "required": true}, "wide": {"type": "int", "min": 0, "max": 466}, "seen": {"type": "text", "max": 32, "lines": false}, "data": {"type": "base64", "max_bytes": 700000}}},
+        {"name": "glass.get", "kind": "read", "callers": ["screens"], "answer": "file", "fields": {"iris": {"type": "id", "required": true}, "turn": {"type": "text", "max": 32, "lines": false}}},
+        {"name": "devices.list", "kind": "read", "callers": ["screens"], "fields": {"language": {"type": "enum", "values": ["es", "en"]}}},
+        {"name": "device.watch", "kind": "read", "callers": ["screens"], "fields": {"iris": {"type": "id", "required": true}}},
+        {"name": "device.set", "kind": "write", "callers": ["screens"], "echo": "none", "summary": {"es": "cambiar cómo se comporta Iris", "en": "change how Iris behaves"}, "fields": {"iris": {"type": "id", "required": true}, "name": {"type": "text", "max": 40, "lines": false}, "light": {"type": "int", "min": 5, "max": 100}, "dark_after": {"type": "int", "min": 0, "max": 3600}, "volume": {"type": "int", "min": 0, "max": 100}, "language": {"type": "enum", "values": ["own", "es", "en"]}, "reach": {"type": "bool"}, "home": {"type": "text", "max": 64, "lines": false}}},
+        {"name": "device.do", "kind": "write", "callers": ["screens"], "echo": "none", "summary": {"es": "pedirle algo a Iris", "en": "ask something of Iris"}, "fields": {"iris": {"type": "id", "required": true}, "do": {"type": "enum", "values": ["home", "update", "lit", "dark", "restart", "tap", "slide", "lower", "upper", "shake", "sound", "look"], "required": true}, "x": {"type": "int", "min": 0, "max": 465}, "y": {"type": "int", "min": 0, "max": 465}, "way": {"type": "enum", "values": ["left", "right", "up", "down"]}, "sound": {"type": "enum", "values": ["ding", "done", "alarm", "error"]}}},
+        {"name": "device.forget", "kind": "write", "callers": ["screens"], "echo": "none", "summary": {"es": "quitar un Iris de la lista", "en": "take an Iris off the list"}, "fields": {"iris": {"type": "id", "required": true}}}
       ]
     },
     {
@@ -26,13 +24,8 @@
       "summary": {"es": "Una cara: lo que un plugin muestra en Iris", "en": "A face: what a plugin shows on Iris"},
       "operations": [
         {"name": "describe", "kind": "read", "callers": ["*"]},
-        {"name": "get", "kind": "read", "callers": ["*"],
-         "fields": {"language": {"type": "enum", "values": ["es", "en"]}}},
-        {"name": "act", "kind": "write", "callers": ["*"], "echo": "none",
-         "summary": {"es": "tocar algo en la cara de un plugin", "en": "touch something on a plugin's face"},
-         "fields": {"language": {"type": "enum", "values": ["es", "en"]},
-                    "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true},
-                    "value": {"type": "text", "max": 500}}}
+        {"name": "get", "kind": "read", "callers": ["*"], "fields": {"language": {"type": "enum", "values": ["es", "en"]}}},
+        {"name": "act", "kind": "write", "callers": ["*"], "echo": "none", "summary": {"es": "tocar algo en la cara de un plugin", "en": "touch something on a plugin's face"}, "fields": {"language": {"type": "enum", "values": ["es", "en"]}, "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true}, "value": {"type": "text", "max": 500}}}
       ]
     }
   ]

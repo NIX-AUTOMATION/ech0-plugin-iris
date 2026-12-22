@@ -132,7 +132,7 @@ def test_a_face_that_fails_is_said_and_the_way_back_stays(iris):
 
 def test_the_ai_reads_how_and_checks_what_it_made(iris):
     h, _ = iris
-    assert sorted(t["name"] for t in h.tools()) == ["check", "guide"]
+    assert sorted(t["name"] for t in h.tools()) == ["check", "control", "guide", "look", "show"]
     guide = h.call_tool("guide", {})["text"]
     assert "nix.faces" in guide and "FaceChanged" in guide
     # The store's archive leaves every .md file out: a guide called so is there in the repository and nowhere else.
