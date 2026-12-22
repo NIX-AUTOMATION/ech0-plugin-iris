@@ -1,0 +1,82 @@
+# A face for Iris
+
+Iris is a round touch screen (466 x 466 points, black background) the person keeps near. It runs no code of yours: it
+draws what a plugin says and tells the plugin what was touched. **A face is a plugin that provides `nix.faces@1`.**
+Its title shows on Iris's home; a touch opens it. Change the plugin and Iris changes at once: nothing is written to
+the device.
+
+## Make one
+
+1. `plugin_create` with a short name (`agua`).
+2. In its `ech0.json`, add `["nix.faces", 1]` to `provides` (you may leave `nix.tools` out if it gives you no tool).
+   Do not describe `nix.faces` in a `connector.json`: that contract is Iris's.
+3. Write `backend/__init__.py` like the example, and install it with `plugin_install_local`.
+4. Call `iris__check` with the plugin's name. It answers with what Iris shows and a list of problems: leave it empty.
+
+## A complete example: `backend/__init__.py`
+
+```python
+"""agua: counts today's glasses of water, on Iris."""
+import json
+
+
+def setup(ctx):
+    kept = ctx.data_dir / "glasses.json"
+
+    def read():
+        return json.loads(kept.read_text()) if kept.exists() else 0
+
+    def describe():
+        return {"title": {"es": "Agua", "en": "Water"}}
+
+    def get(language="es"):
+        glasses = read()
+        return {"pieces": [
+            {"type": "ring", "value": glasses * 100 / 8, "tone": "live"},
+            {"type": "text", "text": glasses, "size": "huge"},
+            {"type": "text", "text": {"es": "de 8 vasos", "en": "of 8 glasses"}, "tone": "quiet"},
+            {"type": "button", "text": {"es": "Uno más", "en": "One more"}, "do": "add", "strong": True},
+            {"type": "button", "text": {"es": "Empezar de cero", "en": "Start over"}, "do": "zero"},
+        ]}
+
+    def act(do, value="", language="es"):
+        kept.write_text(json.dumps(read() + 1 if do == "add" else 0))
+
+    ctx.provide("nix.faces", 1, {"describe": describe, "get": get, "act": act})
+```
+
+## The contract
+
+| Operation | What it answers |
+|---|---|
+| `describe()` | `{"title": {"es", "en"}, "note"?: {"es", "en"}}`: its row on the home. Quick: it is asked every minute |
+| `get(language)` | the view to draw now. Quick too: under a second |
+| `act(do, value, language)` | nothing. It does what the touch asked; Iris calls `get` right after |
+
+- Something changed by itself (a timer, a message, another plugin)? `ctx.publish("FaceChanged", record=False)`, and
+  Iris asks again at once. Or put `"refresh": 60` in the view to be asked again after that many seconds (at least 5).
+- Something slow in `act`? Start it in a thread, answer at once, show `"busy": true` meanwhile, and publish
+  `FaceChanged` when it is done.
+- The face keeps where the person is (a list, then one of its items) by itself, and answers `get` for that place.
+
+## The view
+
+`{"pieces": [...], "back"?: "do", "busy"?: true, "refresh"?: seconds}`. The pieces go one under the other, centred,
+and scroll when they do not fit. The title comes from `describe`. The way back to the home is always there; `back`
+makes it call your `act` with that text instead, for a face with pages inside.
+
+| Piece | Keys |
+|---|---|
+| `text` | `text` (up to 600 characters, line breaks allowed), `size`: `small`, `normal`, `big`, `huge` (a few letters: a time, a number), `tone` |
+| `button` | `text`, `do`, `strong`: true for the main one |
+| `row` | `text`, `note` (small, under it), `do` (without it, it is only read): the lines of a list |
+| `ring` | `value` 0 to 100, `tone`: drawn on the edge of the glass; one per view |
+| `input` | `text` (the button), `ask` (the question over the keyboard), `do`: opens the keyboard and gives your `act` what was written as `value` |
+
+- `tone`: `ink` (the usual), `soft`, `quiet`, `live` (green: it goes well), `warn` (orange: look at this).
+- Any text may be a string, a number, or `{"es": ..., "en": ...}`. Latin letters only: no emoji.
+- `do` is your own word (up to 120 characters); put an id in it when a list needs one: `"open:42"`.
+- At most 30 pieces. Few and big is better: it is a small round screen, read from a distance.
+- The keyboard of Iris has no ñ or accents.
+
+What you may not do: draw pixels, play sound, or read the microphone. Iris cannot do that for a face yet.

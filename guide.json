@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "title": {"es": "Qué hace", "en": "What it does"},
+      "text": {
+        "es": "Decide lo que se ve en Iris, tu pantalla redonda: el inicio con la hora y la lista de tus caras. Iris solo dibuja y avisa de lo que tocas; todo lo demás pasa en tu ECH0.",
+        "en": "It decides what shows on Iris, your round screen: the home with the time and the list of your faces. Iris only draws and tells what you touch; everything else happens in your ECH0."
+      }
+    },
+    {
+      "title": {"es": "Cómo hacer una cara", "en": "How to make a face"},
+      "text": {
+        "es": "Pídeselo a tu IA, por ejemplo: «hazme una cara para Iris que cuente mis vasos de agua». Cuando el plugin está instalado, su cara sale en el inicio de Iris. Si lo cambias, Iris cambia al momento.",
+        "en": "Ask your AI, for example: “make me a face for Iris that counts my glasses of water”. Once the plugin is installed its face shows on the home of Iris. When you change it, Iris changes right away."
+      }
+    }
+  ]
+}

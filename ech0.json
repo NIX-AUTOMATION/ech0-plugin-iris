@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "iris",
+  "version": "1.0.0",
+  "author": "nix",
+  "type": "plugin",
+  "api": 4,
+  "ech0": "0.38.0",
+  "title": {"es": "Iris", "en": "Iris"},
+  "summary": {
+    "es": "Lo que se ve en Iris, tu pantalla redonda.",
+    "en": "What shows on Iris, your round screen."
+  },
+  "description": {
+    "es": "Es la pantalla de Iris: el inicio con la hora y tus caras. Una cara es lo que otro plugin muestra en Iris; pídele a tu IA que te haga una y aparece sola, sin tocar el aparato. No usa internet y no guarda nada.",
+    "en": "It is the screen of Iris: the home with the time and your faces. A face is what another plugin shows on Iris; ask your AI to make you one and it appears by itself, without touching the device. It uses no internet and keeps nothing."
+  },
+  "licence": "MIT",
+  "price": {"model": "free"},
+  "permissions": {},
+  "start": {"runtime": "python", "args": ["-m", "ech0_plugin"]},
+  "platforms": ["macos", "linux", "windows"],
+  "provides": [["nix.iris", 1], ["nix.faces", 1], ["nix.tools", 1]],
+  "consumes": [],
+  "events": ["FaceChanged"],
+  "icon": "icon.svg"
+}

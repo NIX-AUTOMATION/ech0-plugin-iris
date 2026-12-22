@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "contracts": [
+    {
+      "name": "nix.iris",
+      "version": 1,
+      "summary": {"es": "Lo que Iris muestra y lo que le tocas", "en": "What Iris shows and what you touch on it"},
+      "operations": [
+        {"name": "view.get", "kind": "read", "callers": ["screens"],
+         "fields": {"iris": {"type": "id", "required": true},
+                    "language": {"type": "enum", "values": ["es", "en"]},
+                    "seen": {"type": "text", "max": 32, "lines": false},
+                    "wait": {"type": "int", "min": 0, "max": 25}}},
+        {"name": "view.act", "kind": "write", "callers": ["screens"], "echo": "none",
+         "summary": {"es": "tocar algo en Iris", "en": "touch something on Iris"},
+         "fields": {"iris": {"type": "id", "required": true},
+                    "language": {"type": "enum", "values": ["es", "en"]},
+                    "turn": {"type": "text", "max": 24, "lines": false},
+                    "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true},
+                    "value": {"type": "text", "max": 500}}}
+      ]
+    },
+    {
+      "name": "nix.faces",
+      "version": 1,
+      "summary": {"es": "Una cara: lo que un plugin muestra en Iris", "en": "A face: what a plugin shows on Iris"},
+      "operations": [
+        {"name": "describe", "kind": "read", "callers": ["*"]},
+        {"name": "get", "kind": "read", "callers": ["*"],
+         "fields": {"language": {"type": "enum", "values": ["es", "en"]}}},
+        {"name": "act", "kind": "write", "callers": ["*"], "echo": "none",
+         "summary": {"es": "tocar algo en la cara de un plugin", "en": "touch something on a plugin's face"},
+         "fields": {"language": {"type": "enum", "values": ["es", "en"]},
+                    "do": {"type": "text", "max": 120, "min": 1, "lines": false, "required": true},
+                    "value": {"type": "text", "max": 500}}}
+      ]
+    }
+  ]
+}
