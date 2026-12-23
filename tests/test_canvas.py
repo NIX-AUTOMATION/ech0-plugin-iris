@@ -86,7 +86,7 @@ def test_a_picture_goes_by_its_name_and_is_kept_once():
     assert problems == [] and kept == {name: data} and len(name) == 16 and "png" not in view["canvas"][0]
     big = {"type": "image", "png": base64.b64encode(png(500, 10)).decode()}
     assert "at most 466" in clean({"canvas": [big]})[2][0]
-    assert "at most 12 pictures" in clean({"canvas": [thing] * 14})[2][0]
+    assert "at most 24 pictures" in clean({"canvas": [thing] * 26})[2][0]
 
 
 def test_a_canvas_is_never_too_much_for_the_device():

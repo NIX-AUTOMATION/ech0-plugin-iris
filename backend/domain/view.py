@@ -34,7 +34,8 @@ PIECES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "ring": (frozenset({"value", "tone"}), frozenset({"value"})),
     "input": (frozenset({"text", "ask", "do"}), frozenset({"text", "do"})),
 }
-FREE_KEYS = frozenset({"canvas", "background", "tall"})
+FREE_KEYS = frozenset({"canvas", "background", "tall", "place", "start"})
+PLACE_MOST = 23
 VIEW_KEYS = frozenset({"title", "back", "busy", "refresh", "pieces", "on", "awake", "wake", "sound"}) | FREE_KEYS
 # What the person does with the whole glass, the side buttons or the device itself.
 MOMENTS = ("tap", "hold", "left", "right", "up", "down", "upper", "lower", "shake")
@@ -48,6 +49,11 @@ def _drawn(letter: str) -> bool:
     n = ord(letter)
     return (letter == "\n" or 0x20 <= n <= 0x7E or 0xA1 <= n <= 0xAC or 0xAE <= n <= 0xFF or n in _ODD
             or 0x2013 <= n <= 0x2014 or 0x2018 <= n <= 0x201A or 0x201C <= n <= 0x201E)
+
+
+def drawable(text: str) -> bool:
+    """The glass can show every letter of it."""
+    return all(map(_drawn, text))
 
 
 def words(value: object, language: str) -> str | None:
@@ -166,6 +172,15 @@ def _free(c: _Cleaner, answer: Mapping[str, Any], view: dict[str, Any], own: boo
     tall = canvas.number(answer, "tall", (SIDE, TALL_MOST, SIDE), "the view")
     if tall != SIDE:
         view["tall"] = tall
+    if answer.get("place") is not None:
+        if isinstance(answer["place"], str) and 0 < len(answer["place"]) <= PLACE_MOST and answer["place"].isascii():
+            view["place"] = answer["place"]
+        else:
+            c.say(f"`place` is a short name, of at most {PLACE_MOST} plain letters: coming back to it is coming back where one was")
+    if answer.get("start") == "end":
+        view["start"] = "end"
+    elif answer.get("start") is not None:
+        c.say('`start` is "end": the view shows its end first, as a conversation does')
     while view["canvas"] and len(json.dumps(view, ensure_ascii=False).encode()) > BYTES_MOST:
         c.say(f"the canvas is over {BYTES_MOST // 1000} KB: its last things are left out")
         del view["canvas"][-max(len(view["canvas"]) // 10, 1):]

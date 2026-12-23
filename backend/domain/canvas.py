@@ -19,7 +19,7 @@ THINGS_MOST = 80
 MOVES_MOST = 4
 POINTS_MOST = 60
 TALL_MOST = 4000
-PICTURES_MOST = 12
+PICTURES_MOST = 24
 PICTURE_BYTES = 200_000
 PICTURES_BYTES = 500_000  # of one view: the device keeps 2 MB
 TONES = {"ink": "#f4f3f1", "soft": "#c0beba", "quiet": "#9a9894", "live": "#86cfae", "warn": "#eeb28f",
@@ -31,7 +31,8 @@ EASES = ("linear", "in", "out", "both")
 
 # number: (least, most, usual); usual None: it is needed.
 NUMBERS: dict[str, dict[str, tuple[int, int, int | None]]] = {
-    "text": {"x": (-SIDE, 2 * SIDE, SIDE // 2), "y": (-SIDE, TALL_MOST, SIDE // 2), "w": (10, SIDE, 0), "size": (12, 220, 28)},
+    "text": {"x": (-SIDE, 2 * SIDE, SIDE // 2), "y": (-SIDE, TALL_MOST, SIDE // 2), "w": (10, SIDE, 0), "size": (12, 220, 28),
+             "lines": (1, 40, 0), "space": (0, 20, 0)},
     "box": {"x": (-SIDE, 2 * SIDE, SIDE // 2), "y": (-SIDE, TALL_MOST, SIDE // 2), "w": (1, 2 * SIDE, None),
             "h": (1, TALL_MOST, None), "radius": (0, SIDE, 0), "thick": (0, 100, 0)},
     "arc": {"x": (-SIDE, 2 * SIDE, SIDE // 2), "y": (-SIDE, TALL_MOST, SIDE // 2), "r": (4, SIDE, None),
@@ -51,7 +52,8 @@ MOVES = {"text": ("x", "y", "opacity"), "box": ("x", "y", "w", "h", "opacity"), 
          "dial": ("x", "y", "opacity")}
 OTHERS = {"text": ("text", "weight", "align", "count", "end"), "box": (), "arc": ("round",), "line": ("points", "round"),
           "image": ("png",), "slider": (), "dial": ()}
-EVERY = ("type", "id", "glide", "do", "hold", "opacity", "move")
+EVERY = ("type", "id", "glide", "do", "hold", "ask", "sure", "fixed", "opacity", "move")
+ASK_MOST = 60
 OPACITY = (0, 100, 100)
 
 
@@ -126,6 +128,16 @@ class Canvas:
         if kind in ("slider", "dial") and "do" not in out:
             self.c.say(f"{where} needs `do`: it is told the value, 0 to 100, when the finger leaves it")
             return None
+        if thing.get("ask") is not None:
+            if "do" not in out or kind in ("slider", "dial"):
+                self.c.say(f"{where}: `ask` goes with a `do`: Iris opens its keyboard and tells it what was written")
+            else:
+                asked = self.c.text(thing["ask"], f"{where} `ask`", ASK_MOST)
+                if asked:
+                    out["ask"] = asked
+        for key in ("sure", "fixed"):
+            if thing.get(key) is True:
+                out[key] = True
         if thing.get("id") is not None:
             if isinstance(thing["id"], str) and _ID.match(thing["id"]):
                 out["id"] = thing["id"]

@@ -23,6 +23,10 @@ PICTURES_BYTES = 8_000_000
 FIRMWARE = Path(__file__).resolve().parents[1] / "firmware.json"
 
 
+def parts(version: object) -> tuple[int, ...]:
+    return tuple(int(p) if p.isdigit() else 0 for p in str(version or "0").split("."))
+
+
 class Device:
     def __init__(self, iris: str, kept: Mapping[str, Any] | None = None) -> None:
         kept = kept or {}
@@ -46,11 +50,17 @@ class Device:
         self.glass_turn = 0
         self.watched = 0.0
         self.updating = 0.0
+        self.state: Any = None  # where the person is in ECH0's own screens (features/screens)
 
     @property
     def new(self) -> bool:
         """It says what it is (0.4.0 on): only then it knows a canvas, orders and settings."""
         return bool(self.said.get("version"))
+
+    @property
+    def whole(self) -> bool:
+        """0.5.0 on: it can draw ECH0's own screens."""
+        return parts(self.said.get("version")) >= (0, 5, 0)
 
     @property
     def here(self) -> bool:
@@ -198,9 +208,6 @@ class Devices:
         return True
 
     def newer(self, device: Device) -> str:
-        def parts(version: object) -> tuple[int, ...]:
-            return tuple(int(p) if p.isdigit() else 0 for p in str(version or "0").split("."))
-
         newest = self.firmware.get("version")
         return newest if newest and device.new and parts(newest) > parts(device.said.get("version")) else ""
 

@@ -2,8 +2,8 @@
 (`nix.iris@1`, through the door, with the person's session). What there is to see comes from here and from the faces of
 the other plugins (`nix.faces@1`); how it behaves, and its program, are changed from here too.
 
-features/window.py is what the device talks to, features/panel.py the page «Iris» of ECH0, features/making.py the AI's
-tools, features/devices.py what the three share, domain/ the rules.
+features/window.py is what the device talks to, features/screens/ ECH0's own screens on it, features/panel.py the page
+«Iris» of ECH0, features/making.py the AI's tools, features/devices.py what they share, domain/ the rules.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from .domain import home
 from .features import making
 from .features.devices import Devices
 from .features.panel import Panel
+from .features.screens import EVENTS
 from .features.window import FACES, VERSION, Window
 
 FOLDER = Path(__file__).resolve().parents[1]
@@ -34,5 +35,7 @@ def setup(ctx):
     })
     making.add(ctx, window, devices)
     ctx.on_event("FaceChanged", window.told)
-    ctx.on_directory(lambda _seen: devices.tell())
+    for event in EVENTS:
+        ctx.on_event(event, window.screens.told)
+    ctx.on_directory(window.screens.told)
     ctx.on_stop(devices.stop)

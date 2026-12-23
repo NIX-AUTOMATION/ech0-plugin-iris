@@ -2,7 +2,9 @@
 
 Iris is a round touch screen (466 x 466 points, black background) the person keeps near, with a small speaker, two side
 buttons and a motion sensor. It runs no code of yours: it draws what a plugin says and tells the plugin what happened to
-it. **A face is a plugin that provides `nix.faces@1`.** Its title shows on Iris's home; a touch opens it. Change the
+it. Iris already shows the person's ECH0 (its home, the chat, artifacts, the Marketplace, notices, settings); a face is
+one more thing on it. **A face is a plugin that provides `nix.faces@1`.** Its title shows in Iris's «Caras»; a touch
+opens it. Change the
 plugin and Iris changes at once: nothing is written to the device.
 
 Two ways to draw. **`pieces`** place themselves: quick, for a list, a counter, a few buttons. **`canvas`** is free: every
@@ -56,7 +58,7 @@ def setup(ctx):
 
 | Operation | What it answers |
 |---|---|
-| `describe()` | `{"title": {"es", "en"}, "note"?: {"es", "en"}}`: its row on the home. Quick: it is asked every minute |
+| `describe()` | `{"title": {"es", "en"}, "note"?: {"es", "en"}}`: its row in «Caras». Quick: it is asked every minute |
 | `get(language)` | the view to draw now. Quick too: under a second |
 | `act(do, value, language)` | nothing. It does what the touch asked; Iris calls `get` right after |
 
@@ -93,11 +95,13 @@ say: no title, no arrow. Things are drawn in order, the last one on top.
   you leave it out. In the corners nothing is seen: at height `y` the glass is `2 * sqrt(233² - (y - 233)²)` wide.
 - Angles: 0 is at the top, clockwise; 90 is at the right.
 - A colour is `"#rrggbb"`, or a tone: `ink`, `soft`, `quiet`, `live`, `warn`, `tone` (a dark grey), `black`.
-- `tall`: a canvas longer than the glass (up to 4000) that scrolls.
+- `tall`: a canvas longer than the glass (up to 4000) that scrolls. `"start": "end"` opens it at its end and keeps it
+  there while it grows, as a conversation. `place`: a name (up to 23 plain characters) for the page this is; coming back
+  to the same name comes back to where it was scrolled.
 
 | Thing | Its keys |
 |---|---|
-| `text` | `text` (line breaks allowed), `size` (its height, 12 to 220; 28), `weight`: `light` or `regular`, `color`, `align`: `left`, `center`, `right` (with left or right, `x` is that edge), `w` (to break lines at that width) |
+| `text` | `text` (line breaks allowed), `size` (its height, 12 to 220; 28), `weight`: `light` or `regular`, `color`, `align`: `left`, `center`, `right` (with left or right, `x` is that edge), `w` (to break lines at that width), `lines` (at most this many, 1 to 40; the rest ends in «…»), `space` (between letters, 0 to 20) |
 | `text` that counts | instead of `text`, `"count": {"from": seconds, "to": seconds}`: Iris counts by itself, up or down, and shows m:ss; `end` is the `do` sent when it gets there |
 | `box` | `w`, `h`, `radius` (half of the side: a circle), `fill`, `line` (its edge's colour), `thick` |
 | `arc` | `r` (to its outer edge), `from`, `to` (angles), `thick`, `color`, `round`: true for round ends |
@@ -110,6 +114,11 @@ Every thing may also have:
 
 - `do`: what your `act` gets when it is touched; `value` is then `"x,y"`, where. A slider or a dial gives its value (0 to
   100) when the finger leaves it. `hold`: the same, for a long touch. A `box` with only `do` is a place to touch.
+- `ask`: with a `do`, the touch opens the keyboard with this question (up to 60 characters) over it, and `value` is what
+  the person wrote.
+- `sure`: true for what must be a real finger: it is not touched by `iris__control`. Your `act` is told the same as for any
+  other touch, never the person's identity nor their click: a face cannot do in their name what ECH0 asks a click for.
+- `fixed`: true to stay in its place while a tall canvas scrolls.
 - `opacity`: 0 to 100.
 - `id` and `glide`: a thing with the same `id` in the next view glides there from where it was in `glide` milliseconds.
   This is how a needle, a level or a card moves when something changes.
@@ -118,7 +127,7 @@ Every thing may also have:
   box, `from`, `to` of an arc, `turn`, `scale` of an image. Breathing: `{"what": "opacity", "to": 30, "ms": 1500, "repeat":
   true, "back": true}`.
 
-At most 80 things and 48 KB. A picture is sent once and kept: a view that comes again with the same one is quick. Let
+At most 80 things, 24 pictures and 48 KB. A picture is sent once and kept: a view that comes again with the same one is quick. Let
 the device move things (`glide`, `move`, `count`) instead of sending a view many times a second: a view takes a moment.
 
 An example, the time in a ring that breathes:
@@ -142,7 +151,7 @@ def get(language="es"):
 | `sound` | played when this view comes: `ding`, `done`, `alarm`, `error`, or up to 32 notes `[[hertz, milliseconds], ...]` (0 hertz: silence) |
 | `wake` | true: the screen lights up for it |
 | `awake` | true: the screen does not go dark while it is on |
-| `back` | the `do` of going back, for a face with pages inside. Without it, back leads home |
+| `back` | the `do` of going back, for a face with pages inside. Without it, back leads to where it was opened |
 | `busy` | true: something is being done, and it shows |
 | `refresh` | seconds until it is asked again (5 or more) |
 

@@ -24,6 +24,7 @@ def ask(devices: Devices, window: Window, device: Device, do: str, x: int = 233,
         raise errors.Refused("this Iris has an old program")
     if do == "home":
         device.face, device.shown = "", None
+        window.screens.home(device)
         devices.order(device, "home")
         devices.tell()
         return

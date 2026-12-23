@@ -7,8 +7,18 @@
         "en": "What it does"
       },
       "text": {
-        "es": "Maneja Iris, tu pantalla redonda, completa: lo que muestra, lo que pasa cuando la tocas, el brillo, el sonido y su programa. Iris solo dibuja y avisa; lo demás pasa en tu ECH0.",
-        "en": "It handles all of Iris, your round screen: what it shows, what happens when you touch it, the brightness, the sound and its program. Iris only draws and tells; the rest happens in your ECH0."
+        "es": "Pone tu ECH0 completo en Iris, tu pantalla redonda: Inicio, el chat con tu IA, artefactos, Marketplace, avisos, computadoras y ajustes. Iris solo dibuja y avisa lo que tocas; todo pasa en tu ECH0.",
+        "en": "It puts your whole ECH0 on Iris, your round screen: Home, the chat with your AI, artifacts, Marketplace, notices, computers and settings. Iris only draws and tells what you touch; it all happens in your ECH0."
+      }
+    },
+    {
+      "title": {
+        "es": "Moverte por Iris",
+        "en": "Move around Iris"
+      },
+      "text": {
+        "es": "Toca un botón para entrar y desliza a la derecha, o usa el botón de abajo, para volver. Lo que instala, borra o da un permiso solo cuenta si lo toca tu dedo. Algunas cosas se confirman en la computadora, y Iris te avisa.",
+        "en": "Touch a button to go in, and slide to the right, or use the lower button, to go back. What installs, deletes or gives a permission counts only when your finger touches it. Some things are confirmed on the computer, and Iris tells you."
       }
     },
     {
@@ -27,8 +37,8 @@
         "en": "Make it a face"
       },
       "text": {
-        "es": "Pídeselo a tu IA, por ejemplo: «hazme una cara para Iris con el clima, y que se vea como un amanecer». El diseño es libre: colores, formas, imágenes, movimiento y sonido. Aparece sola en Iris.",
-        "en": "Ask your AI, for example: “make me a face for Iris with the weather, looking like a sunrise”. The design is free: colours, shapes, pictures, movement and sound. It appears on Iris by itself."
+        "es": "Pídeselo a tu IA, por ejemplo: «hazme una cara para Iris con el clima, y que se vea como un amanecer». El diseño es libre: colores, formas, imágenes, movimiento y sonido. Aparece sola en Iris, en Caras.",
+        "en": "Ask your AI, for example: “make me a face for Iris with the weather, looking like a sunrise”. The design is free: colours, shapes, pictures, movement and sound. It appears on Iris by itself, in Faces."
       }
     },
     {
