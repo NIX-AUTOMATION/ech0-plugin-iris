@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from .numbers import is_number
+
 NOTES_MOST = 32
-LONGEST = 2000
+LOWEST, HIGHEST = 60, 6000    # hertz
+SHORTEST, LONGEST = 10, 2000  # milliseconds
 NAMED: dict[str, list[list[int]]] = {
     "ding": [[1175, 90], [1568, 220]],
     "done": [[784, 110], [988, 110], [1319, 260]],
@@ -20,11 +23,10 @@ def notes(given: object) -> list[list[int]] | None:
         return None
     out = []
     for note in given:
-        if (not isinstance(note, (list, tuple)) or len(note) != 2
-                or any(isinstance(n, bool) or not isinstance(n, (int, float)) for n in note)):
+        if not isinstance(note, (list, tuple)) or len(note) != 2 or not all(map(is_number, note)):
             return None
         hertz, ms = round(note[0]), round(note[1])
-        if (hertz and not 60 <= hertz <= 6000) or not 10 <= ms <= LONGEST:
+        if (hertz and not LOWEST <= hertz <= HIGHEST) or not SHORTEST <= ms <= LONGEST:
             return None
         out.append([hertz, ms])
     return out

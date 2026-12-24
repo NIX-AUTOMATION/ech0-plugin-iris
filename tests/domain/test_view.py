@@ -1,14 +1,16 @@
 """What a view may hold, and what is said about the rest."""
 
 import pytest
-from backend.domain.view import ALL_TEXT_MOST, PIECES, PIECES_MOST, clean, seal, words
+from backend.domain.cleaner import ALL_TEXT_MOST, words
+from backend.domain.pieces import PIECES, PIECES_MOST
+from backend.domain.view import clean, seal
 
 
 def test_a_good_view_passes_as_it_is():
     given = {"pieces": [{"type": "ring", "value": 25.4, "tone": "live"}, {"type": "text", "text": 2, "size": "huge"},
                         {"type": "button", "text": {"es": "Uno más", "en": "One more"}, "do": "add", "strong": True},
                         {"type": "row", "text": "Pan", "note": "hoy", "do": "open:1"},
-                        {"type": "input", "text": "Escribir", "ask": "¿Qué?", "do": "say"}], "refresh": 60}
+                        {"type": "input", "text": "Write", "ask": "What?", "do": "say"}], "refresh": 60}
     view, refresh, problems = clean(given, "es", title={"es": "Agua", "en": "Water"})
     assert problems == [] and refresh == 60
     assert view["title"] == "Agua" and [p["type"] for p in view["pieces"]] == ["ring", "text", "button", "row", "input"]
@@ -24,9 +26,9 @@ def test_what_is_no_view_is_an_empty_one(answer):
 
 @pytest.mark.parametrize(("piece", "said"), [
     ({"type": "video"}, "type"), ({"type": ["text"]}, "type"), ("text", "type"),
-    ({"type": "button", "text": "x"}, "needs `do`"), ({"type": "ring", "value": "a"}, "number"),
+    ({"type": "button", "text": "x"}, "needs `do`"), ({"type": "ring", "value": "a"}, "number"), ({"type": "ring", "value": float("nan")}, "number"),
     ({"type": "text", "text": "x", "size": "giant"}, "size"), ({"type": "text", "text": "x", "color": "red"}, "color"),
-    ({"type": "button", "text": "x", "do": "@settings"}, "Iris's own"), ({"type": "text", "text": "hola 🙂"}, "emoji"),
+    ({"type": "button", "text": "x", "do": "@settings"}, "Iris's own"), ({"type": "text", "text": "hello 🙂"}, "emoji"),
     ({"type": "row", "text": "x" * 61}, "cut"), ({"type": "button", "text": "x", "do": "a\nb"}, "short"),
 ])
 def test_each_mistake_is_said_and_never_reaches_the_device(piece, said):
@@ -48,6 +50,8 @@ def test_a_face_cannot_ask_to_be_called_all_the_time_and_iris_s_home_can():
     assert clean({"pieces": [], "refresh": 0.1})[1] == 5
     assert clean({"pieces": [], "refresh": 0.1}, own=True)[1] == 0.1
     assert clean({"pieces": [], "refresh": True})[1] is None
+    for wild in (float("nan"), float("inf")):
+        assert clean({"pieces": [], "refresh": wild}) == ({"pieces": []}, None, ["`refresh` is a number of seconds"])
 
 
 def test_words_and_seal():

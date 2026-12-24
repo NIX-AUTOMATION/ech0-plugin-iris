@@ -7,6 +7,7 @@ from typing import Any
 
 from ech0_plugin import errors
 
+from .asks import wanted
 from .marks import PAGES, of_plugin
 from .scene import LONG_S, Quiet, Scene
 
@@ -53,7 +54,7 @@ def store(s: Scene) -> dict:
             return s.page(name, [*head, s.text(s.say("El Marketplace no contesta ahora", "The Marketplace does not answer now"), 336, 24, "soft", w=300)],
                           tall=467, refresh=20)
         rows = [card(s, one) for one in found.get("items") or []]
-    return s.list(name, rows, begin=344, head=head, turn="go:store:", at=int(s.arg or 0), refresh=60)
+    return s.list(name, rows, begin=344, head=head, turn="go:store:", at=s.sheet, refresh=60)
 
 
 def card(s: Scene, one: dict[str, Any]) -> dict[str, Any]:
@@ -68,7 +69,7 @@ def found(s: Scene) -> dict:
     if not rows:
         return s.plain("Marketplace", "marketplace", s.say(f"Nada con «{sought}»", f"Nothing with “{sought}”"), s.say("Prueba con otra palabra.", "Try another word."),
                        [(s.say("Buscar", "Search"), "find", {"ask": s.say("Buscar un plugin", "Find a plugin")})])
-    return s.list(f"«{sought[:16]}»", rows, turn="go:found:", at=int(s.arg or 0))
+    return s.list(f"«{sought[:16]}»", rows, turn="go:found:", at=s.sheet)
 
 
 def plugins(s: Scene) -> dict:
@@ -78,7 +79,7 @@ def plugins(s: Scene) -> dict:
              "note": s.say(f"Nueva: {newer[one['name']]}", f"New: {newer[one['name']]}") if one["name"] in newer else state(s, one),
              "end": "live" if one.get("running") else "quiet"} for one in owned(s)]
     foot = [(s.say("Actualizar todo", "Update all"), "update_all")] if newer else []
-    return s.list("Plugins", rows, turn="go:plugins:", at=int(s.arg or 0), foot=foot, refresh=15)
+    return s.list("Plugins", rows, turn="go:plugins:", at=s.sheet, foot=foot, refresh=15)
 
 
 def state(s: Scene, one: dict[str, Any]) -> str:
@@ -127,7 +128,7 @@ def package(s: Scene) -> dict:
 
 
 def confirm(s: Scene) -> dict:
-    """«Antes de instalar»: who made it and what it may do. The store has already checked that it is genuine."""
+    """What is asked before installing: who made it and what it may do. The store has already checked that it is genuine."""
     asked = s.note("confirmation") or {}
     if not asked:
         raise Quiet("nothing to confirm")
@@ -137,14 +138,29 @@ def confirm(s: Scene) -> dict:
                                                                "It cannot be installed from here. See why on the computer."), [("OK", "@back")])
     who = s.say("Revisado por NIX", "Reviewed by NIX") if asked.get("verified") else s.say("Sin verificar por NIX: bajo tu propio riesgo",
                                                                                          "Not verified by NIX: at your own risk")
+    already = s.say("Ya tenías esto abierto: instálalo o cancélalo.", "You already had this open: install it or cancel it.")
     full = s.say("Corre dentro de ECH0 y puede leer y cambiar todo en esta computadora.", "It runs inside ECH0 and can read and change everything on this computer.")
-    asks = [s.words(one.get("purpose")) for one in asked.get("asks") or [] if s.words(one.get("purpose"))]
-    words = "\n".join([f"{asked.get('version')} · {maker(s, asked)}", who, *([full] if asked.get("full") else []), *(f"• {one}" for one in asks[:6])])
+    over = s.say("Reemplaza la copia hecha en esta computadora, que se guarda aparte.", "It replaces the copy made on this computer, which is kept aside.")
+    asks = [f"• {wanted(s, one)}" for one in asked.get("asks") or []]
+    words = "\n".join([*([already] if asked.get("waiting") else []), f"{asked.get('version')} · {maker(s, asked)}", who,
+                       *([full] if asked.get("full") else []), *([over] if asked.get("over_made_here") else []), *asks])
+    if asked.get("takes") or not s.fits(words):  # nobody says yes here to what they cannot read whole
+        return s.plain("Marketplace", "marketplace", name, s.say("Iris no puede mostrar todo lo que pide: confírmalo en la computadora.",
+                                                               "Iris cannot show all it asks for: confirm it on the computer."),
+                       [(s.say("Cancelar", "Cancel"), "cancel_install")])
     return s.plain("Marketplace", of_plugin(str(asked.get("name"))) or "marketplace", name, words,
                    [(s.say("Actualizar", "Update") if update else s.say("Instalar", "Install"), "install"), (s.say("Cancelar", "Cancel"), "cancel_install")])
 
 
+def close(s: Scene) -> None:
+    """What was asked and never answered: the store keeps one question open, and shows it again before any other."""
+    asked = s.state.notes.pop("confirmation", None)
+    if asked:
+        s.try_(STORE, "packages.cancel", {"token": asked["token"]})
+
+
 def ask_install(s: Scene, which: str, _value: str, operation: str = "packages.confirm") -> None:
+    close(s)
     try:
         found = s.do(STORE, operation, {"link": f"ech0://install?name={which}"} if operation == "packages.confirm" else {"name": which}, timeout=60.0)
     except errors.CallError as err:
@@ -168,9 +184,7 @@ def install(s: Scene, _which: str, _value: str) -> None:
 
 
 def cancel(s: Scene, _which: str, _value: str) -> None:
-    asked = s.state.notes.pop("confirmation", None)
-    if asked:
-        s.try_(STORE, "packages.cancel", {"token": asked["token"]})
+    close(s)
     s.back()
 
 

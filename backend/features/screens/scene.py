@@ -12,12 +12,13 @@ from typing import Any
 
 from ech0_plugin import errors
 
+from ...domain.device import Device
 from ...domain.kit import Kit
-from ..devices import Device, Devices
-from .reach import Reach
+from ...domain.numbers import counted
+from ...ports import Devices, Ech0, FaceRow, Log
 
 TOLD_S = 3.0
-BEEN_MOST = 20
+BEEN_MOST = 20  # pages that back goes through
 SOON_S = 1.2   # what ends within this shows its end at once, without a page that waits
 LONG_S = 330.0  # the person may be asked on the computer meanwhile
 MONTHS = {"es": ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"),
@@ -37,7 +38,6 @@ class State:
     visits: int = 0
     told: str = ""
     told_until: float = 0.0
-    ding: bool = False
     notes: dict[str, Any] = field(default_factory=dict)  # what a screen remembers: what was looked for, which page
     mine: dict[str, Any] = field(default_factory=dict)   # what only the person may read, read when they came in
     waits: dict[str, Any] | None = None                  # what is being done, or how it ended
@@ -47,14 +47,27 @@ class Quiet(Exception):
     """A part of ECH0 this screen is made of does not answer now."""
 
 
+# Why a page cannot be drawn, or a touch did nothing: a part that is not there, or that answers another shape of thing.
+UNREADABLE = (Quiet, errors.CallError, KeyError, IndexError, TypeError, ValueError, AttributeError, ArithmeticError)
+
+
+def fields(answer: object) -> Mapping[str, Any]:
+    """An answer's own fields; none when it is no object."""
+    return answer if isinstance(answer, Mapping) else {}
+
+
+def rows_in(answer: object, key: str) -> list[Mapping[str, Any]]:
+    """The objects an answer has under `key`."""
+    found = fields(answer).get(key)
+    return [one for one in found if isinstance(one, Mapping)] if isinstance(found, list) else []
+
+
 class Scene(Kit):
-    def __init__(self, reach: Reach, devices: Devices, device: Device, state: State, language: str, *, now: datetime,
-                 requester: Any = None, sure: bool = False, faces: Callable[[], list[tuple[str, str, str]]] = list) -> None:
-        look = reach.read("nix.host", "look.get", fresh=5.0) if reach.there("nix.host") else None
-        look = look if isinstance(look, dict) else {}
-        super().__init__(language, str(look.get("backdrop") or ""), look.get("theme") == "dia")
-        self.look = look
-        self.reach, self.devices, self.device, self.state, self.now, self.faces = reach, devices, device, state, now, faces
+    def __init__(self, ech0: Ech0, devices: Devices, log: Log, device: Device, state: State, language: str, *, now: datetime,
+                 requester: Any = None, sure: bool = False, faces: Callable[[], list[FaceRow]] = list) -> None:
+        self.look = fields(ech0.read("nix.host", "look.get", fresh=5.0) if ech0.there("nix.host") else None)
+        super().__init__(language, str(self.look.get("backdrop") or ""), self.look.get("theme") == "dia")
+        self.ech0, self.devices, self.log, self.device, self.state, self.now, self.faces = ech0, devices, log, device, state, now, faces
         self.requester, self.sure = requester, sure
         self.told = state.told if state.told and time.monotonic() < state.told_until else ""
 
@@ -68,19 +81,24 @@ class Scene(Kit):
     def arg(self) -> str:
         return self.place.arg
 
+    @property
+    def sheet(self) -> int:
+        """Which page of a long list."""
+        return counted(self.arg)
+
     def go(self, name: str, arg: str = "", *, instead: bool = False) -> None:
         """To another page. `instead`: back does not come to this one."""
         self.state.visits += 1
         if name == "home":
             self.state.been = [Place("home")]
             return
-        if instead and len(self.state.been) > 1:
-            self.state.been.pop()
-        self.state.been = [self.state.been[0], *self.state.been[1:][-BEEN_MOST:], Place(name, arg, self.state.visits)]
+        first, *others = self.state.been
+        if instead:
+            others = others[:-1]
+        self.state.been = [first, *others[-BEEN_MOST:], Place(name, arg, self.state.visits)]
 
     def back(self) -> None:
-        if len(self.state.been) > 1:
-            self.state.been.pop()
+        self.state.been = self.state.been[:-1] or self.state.been  # a new list: another question may be reading this one
 
     def note(self, key: str, usual: Any = None) -> Any:
         return self.state.notes.get(key, usual)
@@ -92,7 +110,7 @@ class Scene(Kit):
     # ---- ECH0 ----------------------------------------------------------------------------------------------------------
 
     def read(self, contract: str, operation: str, arguments: Mapping[str, Any] | None = None, **more: Any) -> Any:
-        return self.reach.read(contract, operation, arguments, **more)
+        return self.ech0.read(contract, operation, arguments, **more)
 
     def need(self, contract: str, operation: str, arguments: Mapping[str, Any] | None = None, **more: Any) -> Any:
         """The same, of what the page cannot be drawn without."""
@@ -116,7 +134,7 @@ class Scene(Kit):
 
     def do(self, contract: str, operation: str, arguments: Mapping[str, Any] | None = None, **more: Any) -> Any:
         """Changes something. With the person's own click only when it was their finger."""
-        return self.reach.write(contract, operation, arguments, requester=self.requester if self.sure else None, **more)
+        return self.ech0.write(contract, operation, arguments, requester=self.requester if self.sure else None, **more)
 
     def do_here(self, contract: str, operation: str, arguments: Mapping[str, Any] | None = None, **more: Any) -> Any:
         """What ECH0's door lets a page do only from this computer, or in the person's own session through their own
@@ -137,7 +155,7 @@ class Scene(Kit):
         return {} if found is None else found
 
     def failed(self, what: str, err: Exception) -> None:
-        self.reach.ctx.log.warning(f"{what} from Iris was not done: {type(err).__name__}")
+        self.log.warning(f"{what} from Iris was not done: {type(err).__name__}")
         self.tell(self.say("No se pudo ahora", "It was not possible now"))
 
     def later(self, name: str, waiting: str, done: str, work: Callable[[Scene], Any]) -> None:
@@ -150,12 +168,12 @@ class Scene(Kit):
             try:
                 said = work(self)
                 waits["ended"] = said if isinstance(said, str) and said else done
-            except errors.CallError as err:
-                self.reach.ctx.log.warning(f"{name} from Iris was not done: {type(err).__name__}")
+            except Exception as err:  # noqa: BLE001 - this thread's last word: without it the page would wait for ever
+                self.log.warning(f"{name} from Iris was not done: {type(err).__name__}")
                 waits.update(ended=self.say("No se hizo", "It was not done"), well=False)
             finally:
                 ended.set()
-                self.reach.forget()
+                self.ech0.forget()
                 self.devices.tell()
 
         state.waits = waits
@@ -198,15 +216,15 @@ class Scene(Kit):
     @property
     def agent(self) -> str:
         """The name the person gave their AI."""
-        soul = self.read("nix.agent", "soul.get", fresh=10.0) if self.reach.there("nix.agent") else None
-        return " ".join(str(((soul or {}).get("values") or {}).get("name") or "").split())[:24] or self.say("Tu IA", "Your AI")
+        soul = self.read("nix.agent", "soul.get", fresh=10.0) if self.ech0.there("nix.agent") else None
+        return " ".join(str(fields(fields(soul).get("values")).get("name") or "").split())[:24] or self.say("Tu IA", "Your AI")
 
     @property
     def here(self) -> str:
         """The name of this computer, as Orbit has it or as it calls itself."""
-        found = self.read("nix.orbit", "devices.list", fresh=20.0) if self.reach.there("nix.orbit") else None
-        for one in (found or {}).get("devices") or []:
+        found = self.read("nix.orbit", "devices.list", fresh=20.0) if self.ech0.there("nix.orbit") else None
+        for one in rows_in(found, "devices"):
             if one.get("self") and one.get("name"):
                 return str(one["name"])
-        host = self.read("nix.host", "host.get", fresh=20.0) if self.reach.there("nix.host") else None
-        return str((host or {}).get("name") or "ECH0")
+        host = self.read("nix.host", "host.get", fresh=20.0) if self.ech0.there("nix.host") else None
+        return str(fields(host).get("name") or "ECH0")

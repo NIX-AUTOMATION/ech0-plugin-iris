@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .scene import Quiet, Scene
+from .scene import Quiet, Scene, fields
 
 STATES = {"on": ("Encendida", "On"), "off": ("Apagada", "Off"), "this_computer": ("Estás aquí", "You are here"),
           "shared": ("Compartida contigo", "Shared with you")}
@@ -13,10 +13,11 @@ STATES = {"on": ("Encendida", "On"), "off": ("Apagada", "Off"), "this_computer":
 def all_of(s: Scene) -> list[dict[str, Any]]:
     """The computers, each with whether it answers now."""
     found = s.need("nix.orbit", "devices.list", fresh=10.0)
-    rows = [one for one in found.get("devices") or [] if one.get("id") and one.get("kind", "computer") in ("computer", "cloud")]
-    asked = [one for one in rows if not one.get("self") and one.get("state") in ("unchecked", None)][:6]
-    for one, answer in zip(asked, s.reach.together(*(("nix.orbit", "peers.ping", {"device": one["id"]}) for one in asked)) if asked else []):
-        one["state"] = str((answer or {}).get("state") or ("on" if (answer or {}).get("online") else "off"))
+    rows = [{**one} for one in found.get("devices") or [] if one.get("id") and one.get("kind", "computer") in ("computer", "cloud")]
+    asked = [one for one in rows if not one.get("self") and one.get("state") in ("unchecked", None)]
+    answers = s.ech0.together(*(("nix.orbit", "peers.ping", {"device": one["id"]}) for one in asked))
+    for one, answer in zip(asked, map(fields, answers), strict=True):
+        one["state"] = str(answer.get("state") or ("on" if answer.get("online") else "off"))
     return sorted(rows, key=lambda one: (not one.get("self"), not one.get("principal"), str(one.get("name")).casefold()))
 
 
@@ -35,7 +36,7 @@ def row(s: Scene, one: dict[str, Any]) -> dict[str, Any]:
 
 
 def computers(s: Scene) -> dict:
-    return s.list(s.say("Computadoras", "Computers"), [row(s, one) for one in all_of(s)], turn="go:computers:", at=int(s.arg or 0), refresh=20)
+    return s.list(s.say("Computadoras", "Computers"), [row(s, one) for one in all_of(s)], turn="go:computers:", at=s.sheet, refresh=20)
 
 
 def device(s: Scene) -> dict:
@@ -45,14 +46,14 @@ def device(s: Scene) -> dict:
     system = {"darwin": "Mac", "macos": "Mac", "linux": "Linux", "windows": "Windows", "win32": "Windows"}.get(str(one.get("platform")), "")
     facts = [system, f"ECH0 {one['app_version']}" if one.get("app_version") else "", state(s, one), s.say("principal", "main one") if one.get("principal") else ""]
     words = " · ".join(x for x in facts if x)
-    if not one.get("self"):
-        words += "\n" + s.say(f"Para usarla desde Iris, entra con su dirección: {one.get('hostname') or ''}",
-                              f"To use it from Iris, go in with its address: {one.get('hostname') or ''}")
+    if one.get("hostname") and not one.get("self"):
+        words += "\n" + s.say(f"Para usarla desde Iris, entra con su dirección: {one['hostname']}",
+                              f"To use it from Iris, go in with its address: {one['hostname']}")
     return s.plain("Orbit", "computer", one.get("name") or "ECH0", words, [] if one.get("self") else [(s.say("Cambiar", "Change"), "@settings")])
 
 
 def orbit(s: Scene) -> dict:
-    here = [one for one in all_of(s)]
+    here = all_of(s)
     rows = [{"mark": "computer", "title": s.say("Computadoras", "Computers"), "note": s.say(f"{len(here)} en tu cuenta", f"{len(here)} in your account"), "do": "go:computers"},
             {"mark": "sync", "title": s.say("Sincronización", "Sync"), "note": s.say("entre tus computadoras", "between your computers"), "do": "go:sync"},
             {"mark": "people", "title": s.say("Personas", "People"), "note": s.say("se ven en la computadora", "they are seen on the computer")}]

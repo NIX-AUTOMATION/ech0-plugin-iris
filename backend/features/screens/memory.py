@@ -1,4 +1,4 @@
-"""Memoria (nix.memory@1): the last things ECH0 remembers, and finding one."""
+"""Memory (nix.memory@1): the last things ECH0 remembers, and finding one."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ KINDS = {"semantic": ("Dato", "Fact"), "episodic": ("Suceso", "Event"), "procedu
 
 def kind(s: Scene, one: dict[str, Any]) -> str:
     said = str(one.get("kind") or one.get("type") or "")
-    return s.say(*KINDS.get(said, (said.capitalize() or "Memoria",) * 2))
+    return s.say(*KINDS[said]) if said in KINDS else said.capitalize() or s.say("Memoria", "Memory")
 
 
 def rows_of(found: Any) -> list[dict[str, Any]]:
@@ -32,7 +32,7 @@ def memory(s: Scene) -> dict:
     if not rows:
         return s.page(name, [*look, s.text(s.say("Nada con eso", "Nothing with that") if sought else s.say("Todavía nada", "Nothing yet"), 250, 26, "soft")])
     foot = [(s.say("Ver las últimas", "See the last ones"), "recall")] if sought else []
-    return s.list(name, rows, begin=226, head=look, story=True, turn="go:memory:", at=int(s.arg or 0), foot=foot)
+    return s.list(name, rows, begin=226, head=look, story=True, turn="go:memory:", at=s.sheet, foot=foot)
 
 
 def remembered(s: Scene) -> dict:

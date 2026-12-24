@@ -2,23 +2,14 @@
 
 import base64
 import json
-import struct
 import zlib
 
 import pytest
 from backend.domain import canvas, settings, sounds
-from backend.domain.glass import png as glass_png
-from backend.domain.view import BYTES_MOST, clean
-
-
-def png(wide=8, high=8, more=b""):
-    rows = b"".join(b"\0" + bytes((255, 80, 0, 255)) * wide for _ in range(high)) + more
-
-    def block(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
-    return (b"\x89PNG\r\n\x1a\n" + block(b"IHDR", struct.pack(">IIBBBBB", wide, high, 8, 6, 0, 0, 0))
-            + block(b"IDAT", zlib.compress(rows)) + block(b"IEND", b""))
+from backend.domain.glass import picture
+from backend.domain.png import size_of
+from backend.domain.view import BYTES_MOST, clean, seal
+from given import png
 
 
 def one(thing, **view):
@@ -61,7 +52,9 @@ def test_every_kind_passes_without_a_word():
     ({"type": "text", "text": "a", "move": {"what": "x", "to": 1, "ms": 100, "ease": "jump"}}, "ease"), ({"type": "line", "points": [[1, 1]]}, "points"),
     ({"type": "line", "points": [[1, 1], [2, True]]}, "points"), ({"type": "slider", "w": 9, "h": 9, "value": 1}, "needs `do`"),
     ({"type": "box", "w": 9, "h": 9, "fill": "ink", "do": "@settings"}, "Iris's own"), ({"type": "text", "count": 5}, "count"),
-    ({"type": "image", "png": "aaaa"}, "PNG"), ({"type": "image"}, "PNG"), ({"type": "arc", "r": float("nan")}, "number"),
+    ({"type": "text", "text": "a", "color": "#ff8800\n"}, "colour"), ({"type": "text", "text": "a", "id": "ball\n"}, "short word"),
+    ({"type": "arc", "r": float("inf")}, "number"), ({"type": "arc", "r": 10**400}, "number"), ({"type": "line", "points": [[1, 1], [2, float("nan")]]}, "points"),
+    ({"type": "text", "count": {"from": 5}, "end": ""}, "`do`"), ({"type": "image", "png": "aaaa"}, "PNG"), ({"type": "image"}, "PNG"), ({"type": "arc", "r": float("nan")}, "number"),
 ])
 def test_each_mistake_is_said(thing, said):
     _, problems = one(thing)
@@ -96,7 +89,7 @@ def test_a_canvas_is_never_too_much_for_the_device():
     assert "goes with a `canvas`" in clean({"pieces": [], "tall": 900})[2][0]
 
 
-@pytest.mark.parametrize("wrong", [{"on": {"kick": "x"}}, {"on": 3}, {"sound": "moo"}, {"sound": [[5, 100]]}, {"sound": [[440, 9000]]}, {"background": "blue"}])
+@pytest.mark.parametrize("wrong", [{"on": {"kick": "x"}}, {"on": 3}, {"sound": "moo"}, {"sound": [[5, 100]]}, {"sound": [[440, 9000]]}, {"sound": [[float("nan"), 100]]}, {"sound": [[440, float("inf")]]}, {"background": "blue"}])
 def test_what_happens_to_the_whole_glass_is_checked_too(wrong):
     view, _, problems = clean({"canvas": [], **wrong})
     assert problems and not set(wrong) & set(view)
@@ -111,9 +104,29 @@ def test_the_settings_stay_inside_their_bounds():
 
 
 def test_the_glass_becomes_a_round_picture():
-    made = glass_png(bytes((255, 0x00, 0xF8)) + bytes((255, 0x1F, 0x00)) + bytes((255, 0, 0)) * 2, 32)
-    assert made.startswith(b"\x89PNG") and canvas.picture_size(made) == (32, 32)
+    made = picture(bytes((255, 0x00, 0xF8)) + bytes((255, 0x1F, 0x00)) + bytes((255, 0, 0)) * 2, 32)
+    assert made.startswith(b"\x89PNG") and size_of(made) == (32, 32)
     raw = zlib.decompress(made[made.index(b"IDAT") + 4:made.index(b"IEND") - 8])
     middle, corner = raw[(4 * 32 + 1) * 4 + 1 + 4 * 16:][:4], raw[1:5]
     assert middle == bytes((255, 0, 0, 255)) and corner == bytes(4)
-    assert glass_png(b"abc", 32) is None and glass_png(b"ab", 32) is None and glass_png(b"", 9999) is None
+    assert picture(b"abc", 32) is None and picture(b"ab", 32) is None and picture(b"", 9999) is None
+
+
+def test_a_small_answer_that_says_too_many_pixels_is_not_unfolded(monkeypatch):
+    """700 KB can say 60 million pixels: they are counted first."""
+    monkeypatch.setattr("backend.domain.glass.struct", None)
+    assert picture(bytes((255, 1, 2)) * 200_000, 466) is None
+
+
+def test_a_count_whose_end_is_no_action_has_none():
+    made, _ = one({"type": "text", "count": {"from": 5}, "end": ""})
+    assert "end" not in made[0], "the device would send it, and be refused"
+
+
+def test_what_cannot_be_sent_never_gets_into_a_view():
+    view, _, problems = clean({"canvas": [{"type": "box", "w": 9, "h": 9, "fill": "ink", "do": "\ud83d"}], "back": "\ud83d"})
+    assert len(problems) == 2 and "do" not in view["canvas"][0] and "back" not in view and seal(view)
+
+
+def test_a_setting_that_is_no_number_stays_as_usual():
+    assert settings.settle({"light": float("nan"), "volume": float("inf"), "dark_after": True}) == settings.USUAL

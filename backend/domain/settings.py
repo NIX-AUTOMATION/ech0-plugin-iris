@@ -7,26 +7,24 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from .numbers import bounded, is_number
+
 # `home`: the plugin whose face Iris starts on ("" is Iris's own home). `reach`: it listens with the screen dark too.
 # `language` own: the one chosen on the device.
 USUAL: dict[str, Any] = {"light": 80, "dark_after": 60, "volume": 60, "language": "own", "reach": False, "home": ""}
-LEAST = {"light": (5, 100), "dark_after": (0, 3600), "volume": (0, 100)}  # dark_after 0: never by itself
+BOUNDS = {"light": (5, 100), "dark_after": (0, 3600), "volume": (0, 100)}  # dark_after 0: never by itself
+DARK_LEAST = 10
 
 
 def settle(kept: object) -> dict[str, Any]:
     """The settings to use from what a file or a person gives: what is not right stays as usual."""
     out = dict(USUAL)
     for key, value in (kept.items() if isinstance(kept, Mapping) else ()):
-        if key in LEAST and isinstance(value, (int, float)) and not isinstance(value, bool):
-            out[key] = round(min(max(value, LEAST[key][0]), LEAST[key][1]))
-        elif key == "reach" and isinstance(value, bool):
-            out[key] = value
-        elif key == "language" and value in ("own", "es", "en"):
-            out[key] = value
-        elif key == "home" and isinstance(value, str) and len(value) <= 64:
-            out[key] = value
-    if 0 < out["dark_after"] < 10:
-        out["dark_after"] = 10
+        if (key in BOUNDS and is_number(value)) or (key == "reach" and isinstance(value, bool)) \
+                or (key == "language" and value in ("own", "es", "en")) or (key == "home" and isinstance(value, str) and len(value) <= 64):
+            out[key] = round(bounded(value, *BOUNDS[key], USUAL[key])) if key in BOUNDS else value
+    if 0 < out["dark_after"] < DARK_LEAST:
+        out["dark_after"] = DARK_LEAST
     return out
 
 

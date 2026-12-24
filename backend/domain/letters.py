@@ -1,25 +1,24 @@
-"""How much room words take on the glass, as the device breaks them: letters.json has how wide each letter of Inter is
-(tools/letters.py writes it)."""
+"""How much room words take on the glass, as the device breaks them into lines."""
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from functools import lru_cache
-from pathlib import Path
 
-_WIDE: dict[str, int] = json.loads((Path(__file__).resolve().parents[1] / "letters.json").read_text(encoding="utf-8"))
+from .letter_widths import WIDTHS
+
+_UNKNOWN = 600  # how wide a letter is taken to be that Inter does not have
 _PARTS = re.compile(r"[^ ,.;:\-_)\]}]*[ ,.;:\-_)\]}]*")  # after these the device may start another line
 
 
 def high(size: int) -> int:
-    """Of one line."""
+    """How high one line is."""
     return size * 2478 // 2048
 
 
 def wide(words: str, size: int, space: int = 0) -> int:
-    return math.ceil(sum(_WIDE.get(letter, 600) for letter in words) * size / 1000) + space * len(words)
+    return math.ceil(sum(WIDTHS.get(letter, _UNKNOWN) for letter in words) * size / 1000) + space * len(words)
 
 
 @lru_cache(maxsize=2048)
@@ -55,8 +54,8 @@ def bare(text: str) -> str:
     text = re.sub(r"```[a-zA-Z0-9]*\n?", "", text)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"(\*\*|__|`)", "", text)
-    text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text)
-    text = re.sub(r"(?m)^(\s*)[*+-]\s+", r"\1• ", text)
-    text = re.sub(r"(?m)^\s*\|?[\s:|-]{5,}\|?\s*$\n?", "", text)
-    text = re.sub(r"(?m)^\s*\|(.*)\|\s*$", lambda row: " · ".join(cell.strip() for cell in row[1].split("|")), text)
+    text = re.sub(r"(?m)^ {0,3}#{1,6}[ \t]+", "", text)
+    text = re.sub(r"(?m)^([ \t]*)[*+-][ \t]+", r"\1• ", text)
+    text = re.sub(r"(?m)^[ \t]*[ \t:|-]{5,}$\n?", "", text)
+    text = re.sub(r"(?m)^[ \t]*\|(.*)\|[ \t]*$", lambda row: " · ".join(cell.strip() for cell in row[1].split("|")), text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()

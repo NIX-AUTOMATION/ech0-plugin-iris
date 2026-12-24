@@ -3,17 +3,16 @@ and only the person's own finger carries their click on."""
 
 import json
 import re
-import sys
 import time
 from pathlib import Path
 
+import ech0_plugin
 import pytest
-from ech0_plugin.testing import Harness
-from world import DOOR, World
+from given import DOOR, PLUGIN, part, running, started
+from world import World
 
-PLUGIN = Path(__file__).resolve().parents[1]
-REPO = PLUGIN.parents[3]
-NEW = {"version": "0.5.0", "battery": 80, "power": False, "wifi": -60, "lit": True, "free": 60000, "network": "Casa"}
+PLUGINS = Path(ech0_plugin.__file__).resolve().parents[3] / "plugins"  # the real ones, when the runtime is ECH0's repository
+NEW = {"version": "0.5.0", "battery": 80, "power": False, "wifi": -60, "lit": True, "free": 60000, "network": "Attic"}
 ARGS = {"artifact": "a1", "notice": "n0", "package": "energy", "device": "d0", "remembered": "M1", "event": "E1", "guide": "agent:1"}
 
 
@@ -58,12 +57,8 @@ class Glass:
 
 @pytest.fixture
 def whole(tmp_path):
-    with Harness(PLUGIN, home=tmp_path) as h:
+    with started(tmp_path) as h:
         yield h, World(h), Glass(h)
-
-
-def part(name):
-    return sys.modules[f"backend.{name}"]
 
 
 def last(h, operation):
@@ -72,22 +67,22 @@ def last(h, operation):
 
 def watched(monkeypatch):
     """What `clean` had to leave out of the pages."""
-    found, clean = [], part("features.window").clean
+    found, clean = [], part("features.glass.handler").clean
 
     def looks(*args, **kwargs):
         view, refresh, problems = clean(*args, **kwargs)
         found.extend(problems)
         return view, refresh, problems
-    monkeypatch.setattr(part("features.window"), "clean", looks)
+    monkeypatch.setattr(part("features.glass.handler"), "clean", looks)
     return found
 
 
 @pytest.mark.parametrize(("language", "theme", "much"), [("es", "noche", True), ("en", "dia", True), ("es", "dia", False)])
 def test_every_page_is_drawn_whole(tmp_path, monkeypatch, language, theme, much):
-    with Harness(PLUGIN, home=tmp_path) as h:
+    with started(tmp_path) as h:
         world, glass = World(h, much), Glass(h, language)
         world.look["theme"] = theme
-        problems, pages = watched(monkeypatch), part("features.screens").PAGES
+        problems, pages = watched(monkeypatch), part("features.screens.handler").PAGES
         for page in pages:
             if page in ("confirm", "waits", "found"):
                 continue  # each has its own test: they come after something else
@@ -102,7 +97,7 @@ def test_every_page_is_drawn_whole(tmp_path, monkeypatch, language, theme, much)
 
 
 def test_a_part_that_is_not_there_has_no_row_and_one_that_fails_says_so(tmp_path):
-    with Harness(PLUGIN, home=tmp_path) as h:
+    with started(tmp_path) as h:
         world = World(h, without=("nix.energy@1", "nix.guide@1", "nix.chat@1", "nix.notify@1"))
         glass = Glass(h)
         assert "go:chat" not in glass.does() and "go:notices" not in glass.does()
@@ -113,7 +108,7 @@ def test_a_part_that_is_not_there_has_no_row_and_one_that_fails_says_so(tmp_path
 
 
 def test_nothing_of_ech0_is_here_and_the_home_still_shows(tmp_path):
-    with Harness(PLUGIN, home=tmp_path) as h:
+    with started(tmp_path) as h:
         glass = Glass(h)
         assert glass.place == "home" and {"go:settings", "go:faces"} <= set(glass.does())
 
@@ -150,7 +145,7 @@ def test_only_a_finger_changes_things(whole):
 
 def test_every_change_outside_iris_asks_for_a_finger(whole):
     _, _, glass = whole
-    screens = part("features.screens")
+    screens = part("features.screens.handler")
     own = {"only", "find", "recall", "whose", "light", "volume", "dark", "reach", "language", "step"}
     assert set(screens.ACTS) - screens.SURE == own, "what only moves Iris's own pages and settings"
     for page in ("home", "settings", "tell", "chat", "topics", "manner", "models", "tools", "help", "package:energy", "artifact:a1", "notices"):
@@ -188,21 +183,21 @@ def test_the_account_is_read_with_the_person_s_finger(whole):
     glass.go("settings").touch("go:account", sure=False)
     assert glass.place == "settings"
     glass.touch("go:account")
-    assert "Ana Ejemplo" in glass.words() and last(h, "details.get").requester["who"] == "owner"
+    assert "Ana Rivera" in glass.words() and last(h, "details.get").requester["who"] == "owner"
     n = len(h.calls_to(None, "details.get"))
-    assert "Ana Ejemplo" in glass.look().words() and len(h.calls_to(None, "details.get")) == n, "kept while the page is on"
+    assert "Ana Rivera" in glass.look().words() and len(h.calls_to(None, "details.get")) == n, "kept while the page is on"
 
 
 def test_talking_with_the_ai(whole):
     h, world, glass = whole
     glass.go("chat")
-    assert glass.view["start"] == "end" and any("• Uno" in words for words in glass.words()), "without the signs of Markdown"
-    glass.touch("say", "hola")
-    assert last(h, "turn.send").arguments == {"text": "hola"}
-    world.turn = {"id": "t1", "said": "hola", "text": "", "done": False, "steps": [{"kind": "read", "detail": "/a/notas.md"}], "asking": []}
+    assert glass.view["start"] == "end" and any("• One" in words for words in glass.words()), "without the signs of Markdown"
+    glass.touch("say", "hello")
+    assert last(h, "turn.send").arguments == {"text": "hello"}
+    world.turn = {"id": "t1", "said": "hello", "text": "", "done": False, "steps": [{"kind": "read", "detail": "/a/notes.md"}], "asking": []}
     h.deliver("SoulChanged", {})  # what it kept of the answers before is old
     glass.look()
-    assert "Leyendo notas.md" in glass.words() and glass.view["awake"] is True and "stop:t1" in glass.does() and "say" not in glass.does()
+    assert "Leyendo notes.md" in glass.words() and glass.view["awake"] is True and "stop:t1" in glass.does() and "say" not in glass.does()
     world.turn["asking"] = [{"id": "q1", "tool": "Bash", "kind": "run", "detail": "rm -rf ~/x", "always": True}]
     time.sleep(0.7)
     glass.look()
@@ -232,7 +227,7 @@ def test_installing_goes_as_in_the_panel(whole):
     assert h.calls_to(None, "packages.install") == []
     glass.touch("install")
     call = last(h, "packages.install")
-    assert (call.arguments["token"], call.arguments["name"]) == ("t1", "reloj") and call.requester["click"] is True
+    assert (call.arguments["token"], call.arguments["name"]) == ("t1", "clock") and call.requester["click"] is True
     assert glass.place == "waits" and glass.view["sound"] and glass.touch("@back").place == "package"
     glass.touch("@back").touch("find", "cosas")
     assert glass.place == "found" and last(h, "catalog.list").arguments["q"] == "cosas"
@@ -240,10 +235,10 @@ def test_installing_goes_as_in_the_panel(whole):
 
 def test_what_the_store_refuses_or_sells_has_no_install(whole):
     _, world, glass = whole
-    world.confirmation["refusal"] = both = {"es": "no", "en": "no"}
+    world.confirmation["refusal"] = {"es": "no", "en": "no"}
     glass.go("package:t3").touch("ask_install:t3")
-    assert "install" not in glass.does() and both
-    assert "ask_install:caro" not in glass.go("package:caro").does()
+    assert "install" not in glass.does()
+    assert "ask_install:dear" not in glass.go("package:dear").does()
 
 
 def test_what_only_the_computer_may_do_is_refused_from_elsewhere(whole):
@@ -279,9 +274,9 @@ def test_a_new_notice_shows_and_sounds_once(whole):
     world.latest += 1
     time.sleep(1.1)
     glass.look(seen=glass.answer["seen"], kept=glass.answer["device"]["kept"], wait=10)
-    assert "Llegó algo" in glass.words() and glass.view["sound"] and glass.view["wake"] is True
+    assert "Something came" in glass.words() and glass.view["sound"] and glass.view["wake"] is True
     time.sleep(3.1)
-    assert "Llegó algo" not in glass.look().words() and "sound" not in glass.view
+    assert "Something came" not in glass.look().words() and "sound" not in glass.view
     world.latest, world.dnd = world.latest + 1, True
     time.sleep(2.1)
     assert "sound" not in glass.look().view, "not when the person said not to disturb"
@@ -295,9 +290,9 @@ def test_opening_a_notice_reads_it(whole):
 
 def test_a_face_never_gets_the_person_s_click(whole):
     h, _, glass = whole
-    h.add_peer("reloj", {"nix.faces@1": {"describe": lambda: {"title": {"es": "Reloj", "en": "Clock"}}, "act": lambda **_: None,
+    h.add_peer("clock", {"nix.faces@1": {"describe": lambda: {"title": {"es": "Reloj", "en": "Clock"}}, "act": lambda **_: None,
                                         "get": lambda language="es": {"canvas": [{"type": "box", "y": 233, "w": 90, "h": 90, "do": "go", "sure": True, "color": "#ffffff"}]}}})
-    glass.go("faces").touch("go:face:reloj").touch("go")
+    glass.go("faces").touch("go:face:clock").touch("go")
     assert last(h, "act").requester == {"who": "plugin"}
     assert glass.touch("@back").place == "faces"
 
@@ -311,13 +306,13 @@ def test_an_older_program_has_the_simple_home(whole):
 def test_iris_asks_what_the_plugins_give_and_as_their_connectors_say():
     """Against the real plugins of the repository: each operation exists, and one that a page may do only on the computer
     goes by `do_here`."""
-    if not (REPO / "plugins").is_dir():
+    if not PLUGINS.is_dir():
         pytest.skip("the other plugins are not here")
     given = {}
-    for file in (REPO / "plugins").glob("*/connector.json"):
+    for file in PLUGINS.glob("*/connector.json"):
         for contract in json.loads(file.read_text(encoding="utf-8"))["contracts"]:
             given.update({(contract["name"], one["name"]): one for one in contract["operations"]})
-    elsewhere = "".join(file.read_text(encoding="utf-8") for file in (REPO / "plugins").glob("*/backend/**/*.py"))
+    elsewhere = "".join(file.read_text(encoding="utf-8") for file in PLUGINS.glob("*/backend/**/*.py"))
     asked = set()
     for file in (PLUGIN / "backend/features/screens").glob("*.py"):
         code = file.read_text(encoding="utf-8").replace("(STORE, ", '("nix.marketplace", ')
@@ -329,3 +324,164 @@ def test_iris_asks_what_the_plugins_give_and_as_their_connectors_say():
                 assert how in ("try_", "do", "do_here", "write"), (file.name, how, operation)
                 assert one.get("where") != "this_computer" or how == "do_here", (file.name, operation)
     assert len(asked) > 40
+
+
+@pytest.mark.parametrize("arg", ["x", "²", "9" * 90, "-1", "é"])
+def test_a_sheet_that_does_not_exist_shows_one_that_does(whole, arg):
+    """The place stays where it was: one that could not be drawn would never be left."""
+    _, _, glass = whole
+    for page in sorted(part("features.screens.handler").LISTS - {"found"}):
+        glass.go(f"{page}:{arg}")
+        assert glass.place == page and "No contesta ahora" not in glass.words() and glass.look().place == page
+        glass.go(page).touch(f"go:{page}:{arg}", sure=False)
+        assert glass.place == page and "No contesta ahora" not in glass.words()
+    assert glass.go(f"guide:agent:{arg}").place == "guide" and "No contesta ahora" not in glass.words()
+
+
+def test_a_part_that_answers_another_shape_of_thing_never_locks_iris(tmp_path):
+    """Another plugin may give a contract its own way: the page says it does not answer, and the menu is always there."""
+    for wild in (7, "x", [1], {"items": 5, "events": 5, "plugins": 5, "devices": 5, "messages": 5, "days": 5, "values": 5}, [{"id": None}]):
+        with started(tmp_path) as h:
+            for contract, table in World(h, much=False, without=("*",)).table.items():
+                h.add_peer("wild-" + contract[4:].partition("@")[0], {contract: {name: (lambda wild=wild, **_: wild) for name in table}})
+            glass = Glass(h)
+            assert glass.place == "home" and {"go:settings", "go:faces"} <= set(glass.does())
+            for page in part("features.screens.handler").PAGES:
+                glass.go(f"{page}:{ARGS[page]}" if page in ARGS else page)
+                assert glass.place == page and glass.view["canvas"]
+            for act in part("features.screens.handler").ACTS:
+                glass.touch(f"@{act}:x", "y", sure=True)
+            assert glass.go().place == "home"
+
+
+def test_work_that_breaks_says_that_it_was_not_done(whole):
+    """An answer of another shape while it waits: without this the page would wait for ever."""
+    h, _, glass = whole
+    h.add_peer("peer-marketplace", {"nix.marketplace@1": {"plugins.list": lambda: {"plugins": []}, "packages.update_all": lambda **_: {"updated": 5}}})
+    glass.go("plugins").touch("update_all", sure=True)
+    assert glass.place == "waits" and "No se hizo" in glass.words()
+
+
+def test_a_file_without_words_is_said_in_the_language_of_the_device(tmp_path):
+    with started(tmp_path) as h:
+        world = World(h)
+        world.messages = [{"id": "m", "role": "user", "text": "", "files": [{"name": "a.pdf"}]}]
+        assert "[file]" in Glass(h, "en").go("chat").words()
+
+
+def test_every_computer_is_asked_whether_it_is_on(tmp_path):
+    with started(tmp_path) as h:
+        World(h)
+        glass = Glass(h).go("computers").touch("go:computers:1")
+        assert "Apagada" not in glass.words() and "Encendida" in glass.words()
+
+
+def test_two_touches_at_once_never_leave_the_person_nowhere(whole):
+    _, _, glass = whole
+    glass.go("settings", "system")
+    scene = part("features.screens.scene")
+    state = part("features.screens.handler").Screens.of(running(glass.h, "Devices").find("i"))
+    s = scene.Scene.__new__(scene.Scene)
+    s.state = state
+    before = state.been
+    for _ in range(5):
+        s.back()
+    assert [one.name for one in state.been] == ["home"] and len(before) == 3, "one that is being drawn keeps its own"
+
+
+def test_the_answers_a_page_keeps_are_not_changed_by_it(whole):
+    h, _, glass = whole
+    glass.go("computers")
+    ech0 = running(h, "Glass").pages.ech0
+    assert {one["state"] for one in ech0.read("nix.orbit", "devices.list", fresh=60)["devices"]} == {"unchecked"}
+
+
+def test_the_second_page_of_what_only_the_person_reads_opens(whole):
+    h, _, glass = whole
+    glass.go("help", "reports")
+    first = glass.words()
+    glass.touch("go:reports:1")
+    assert glass.place == "reports" and glass.words() != first and last(h, "reports.list").requester["who"] == "owner"
+
+
+ASKS = [{"kind": "network", "target": "api.example.com", "purpose": {"es": "Leer el clima", "en": "Read the weather"}, "optional": True},
+        {"kind": "folder", "target": "notes", "suggest": "~/Notes", "purpose": {}}, {"kind": "credential", "target": "token", "purpose": {}},
+        {"kind": "service", "target": "main", "origin": "https://sync.example.com", "background": True, "purpose": {}},
+        {"kind": "access", "target": "microphone", "purpose": {}}, {"kind": "event", "target": "SoulChanged", "purpose": {}},
+        {"kind": "folder", "target": "last", "suggest": "~/Documents", "purpose": {}}]
+
+
+def test_all_that_a_package_asks_for_is_said_before_installing(whole):
+    _, world, glass = whole
+    world.confirmation.update(asks=ASKS, over_made_here=True, waiting="other")
+    said = "\n".join(glass.go("package:t3").touch("ask_install:t3").words())
+    for words in ("Internet: api.example.com · Leer el clima · opcional", "Carpeta: ~/Notes", "Credencial: token", "Micrófono", "SoulChanged",
+                  "Servicio en línea: sync.example.com · puede enviar cambios por su cuenta", "Carpeta: ~/Documents", "Reemplaza la copia", "Ya tenías esto abierto"):
+        assert words in said
+    assert "install" in glass.does()
+
+
+@pytest.mark.parametrize("more", [{"asks": [{"kind": "folder", "target": "x", "suggest": f"~/{i}"} for i in range(150)]}, {"asks": [{"kind": "event", "target": "x" * 3000}]},
+                                  {"asks": [{"kind": "folder", "target": "x", "suggest": "~/你好"}]}, {"takes": ["contract nix.guard"]}])
+def test_what_iris_cannot_say_whole_is_not_installed_from_it(whole, more):
+    h, world, glass = whole
+    world.confirmation.update(more)
+    glass.go("package:t3").touch("ask_install:t3")
+    assert "install" not in glass.does() and any("confírmalo en la computadora" in words for words in glass.words())
+    glass.touch("cancel_install")
+    assert last(h, "packages.cancel").arguments == {"token": "t1"} and glass.place == "package"
+
+
+def test_a_package_left_without_an_answer_is_closed_before_the_next_one(whole):
+    """The store keeps one question open: the one before would come back under the name of the new one."""
+    h, _, glass = whole
+    glass.go("package:t3").touch("ask_install:t3").touch("@back")
+    assert h.calls_to(None, "packages.cancel") == []
+    glass.touch("ask_install:t3")
+    assert [call.operation for call in h.calls_to() if call.operation in ("packages.confirm", "packages.cancel")] == ["packages.confirm", "packages.cancel", "packages.confirm"]
+
+
+def test_what_is_allowed_for_ever_is_read_whole(whole):
+    h, world, glass = whole
+    for covers, offered in ((["git"], True), ([f"program-{i}" for i in range(30)], False)):
+        world.turn = {"id": "t1", "said": "x", "text": "", "done": False, "steps": [], "asking": [{"id": "q1", "kind": "run", "detail": "ls", "always": True, "covers": covers}]}
+        h.deliver("SoulChanged", {})
+        does = {one.partition(":")[0] for one in glass.go("chat").does()}
+        assert "allow_once" in does and ("always" in does) == offered
+
+
+def test_a_conversation_of_many_short_messages_keeps_its_buttons(whole):
+    _, world, glass = whole
+    world.messages = [{"id": f"m{i}", "role": "user", "text": f"ok {i}"} for i in range(70)]
+    assert "ok 69" in glass.go("chat").words() and {"say", "new", "go:topics"} <= set(glass.does())
+    glass.touch("go:chat:1").touch("go:chat:2")
+    assert "ok 0" in glass.words() and "go:chat:3" not in glass.does()
+
+
+def test_an_older_page_of_a_conversation_that_got_shorter_shows_what_there_is(whole):
+    h, world, glass = whole
+    glass.go("chat").touch("go:chat:1")
+    world.messages = [{"id": "m", "role": "user", "text": "just this"}]
+    h.deliver("SoulChanged", {})
+    assert "just this" in glass.look().words() and "¿Qué hacemos?" not in glass.words()
+
+
+def test_work_that_ends_in_any_other_error_is_said_too(whole):
+    _, _, glass = whole
+    glass.go("plugins")
+    ech0 = running(glass.h, "Glass").pages.ech0
+    plain = ech0.write
+
+    def write(contract, operation, *args, **more):
+        if operation == "packages.update_all":
+            raise RuntimeError("the line is closed")
+        return plain(contract, operation, *args, **more)
+    ech0.write = write
+    glass.touch("update_all")
+    assert glass.place == "waits" and "No se hizo" in glass.words()
+
+
+def test_a_computer_without_an_address_does_not_promise_one(whole):
+    h, _, glass = whole
+    h.add_peer("peer-orbit", {"nix.orbit@1": {"devices.list": lambda: {"devices": [{"id": "d0", "name": "Attic", "platform": "linux", "state": "on"}]}}})
+    assert "Attic" in glass.go("device:d0").words() and not any("dirección" in words for words in glass.words())

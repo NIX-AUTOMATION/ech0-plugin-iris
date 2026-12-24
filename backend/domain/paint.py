@@ -1,19 +1,16 @@
 """The pictures of Iris's own screens, made here with nothing but the standard library: ECH0's marks and icons in the ink
-of the day or of the night (icons.json has their shapes; tools/icons.js draws them), and the background of the panel."""
+of the light or of the dark theme, and the background of the panel."""
 
 from __future__ import annotations
 
 import base64
-import json
 import math
-import struct
 import zlib
 from functools import lru_cache
-from pathlib import Path
 
-SIDE = 466
-_DRAWN: dict[str, tuple[int, str]] = json.loads((Path(__file__).resolve().parents[1] / "icons.json").read_text(encoding="utf-8"))
-_HEAD = b"\x89PNG\r\n\x1a\n"
+from . import png
+from .glass import SIDE
+from .icon_shapes import SHAPES
 
 # The panel's own backdrops (nix-ui): their names, and their colour.
 BACKDROPS = {
@@ -29,20 +26,17 @@ BACKDROPS = {
 Colour = tuple[float, float, float]
 
 
-def _part(kind: bytes, data: bytes) -> bytes:
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-
 def drawn(name: str, size: object) -> bool:
-    return f"{name}-{size}" in _DRAWN
+    """There is a picture of it at that size."""
+    return f"{name}-{size}" in SHAPES
 
 
 @lru_cache(maxsize=512)
 def icon(name: str, size: object, ink: str) -> bytes:
     """A picture whose sixteen colours are one, from clear to whole."""
-    side, shape = _DRAWN[f"{name}-{size}"]
-    return (_HEAD + _part(b"IHDR", struct.pack(">IIBBBBB", side, side, 4, 3, 0, 0, 0)) + _part(b"PLTE", bytes.fromhex(ink[1:]) * 16)
-            + _part(b"tRNS", bytes(range(0, 256, 17))) + _part(b"IDAT", base64.b64decode(shape)) + _part(b"IEND", b""))
+    side, shape = SHAPES[f"{name}-{size}"]
+    return png.file((side, side), 4, png.PALETTE, base64.b64decode(shape), png.part(b"PLTE", bytes.fromhex(ink[1:]) * 16),
+                    png.part(b"tRNS", bytes(range(0, 256, 17))))
 
 
 def _rgb(colour: str) -> Colour:
@@ -93,9 +87,9 @@ def ground(backdrop: str, day: bool, part: str = "all") -> bytes:
     arches = [_between(((0, *arch, 1.0), (.45, *fade), (.75, *fade[:3], 0.0)), i / steps) for i in range(steps + 1)]
     rims = [_between(((0, *rim), (.7, *rim[:3], 0.0)), i / steps) for i in range(steps + 1)]
     begin, end, veil = PARTS[part]
-    half = [(x + .5) / 1 for x in range(SIDE // 2)]  # both halves are the same
+    half = [x + .5 for x in range(SIDE // 2)]  # both halves are the same
     across_arch, across_rim = [(x / 1174) ** 2 for x in half], [(x / 645.8) ** 2 for x in half]
-    depth, before, raw = (4 if veil else 3), b"", bytearray()
+    before, raw = b"", bytearray()
     for y in range(begin, end):
         plain = _between(down, (y + .5) / SIDE)
         far_arch, far_rim = ((y + .5 + 79) / 509.5) ** 2, ((y + .5 + 32.8) / 280.2) ** 2
@@ -112,5 +106,4 @@ def ground(backdrop: str, day: bool, part: str = "all") -> bytes:
         above = before or bytes(len(line))
         raw += b"\x02" + bytes((a - b) & 255 for a, b in zip(line, above))  # each line as what changes from the one above
         before = line
-    return (_HEAD + _part(b"IHDR", struct.pack(">IIBBBBB", SIDE, end - begin, 8, 6 if depth == 4 else 2, 0, 0, 0))
-            + _part(b"IDAT", zlib.compress(bytes(raw), 9)) + _part(b"IEND", b""))
+    return png.file((SIDE, end - begin), 8, png.RGBA if veil else png.RGB, zlib.compress(bytes(raw), 9))

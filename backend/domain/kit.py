@@ -7,25 +7,28 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from . import paint
+from .cleaner import LANGUAGES, drawable, words
+from .glass import SIDE
 from .letters import high, lines, parts, wide
 
-SIDE = 466
-WORDS_MOST = 2600  # of what a page says: it has 6000 letters and 4000 points in all
-ROWS_MOST = 10  # of one page of a list: a canvas has 80 things
-NIGHT = {"ink": "#f4f3f1", "soft": "#c0beba", "quiet": "#a5a3a0", "live": "#86cfae", "warn": "#eeb28f", "bad": "#e48b78",
+WORDS_MOST, HIGH_MOST = 2600, 3200  # of what a page says: it has 6000 letters and 4000 points in all
+PART_LINES = 40  # of each text it is said in
+ROWS_MOST, STORIES_MOST = 10, 9  # of one page of a list: a canvas has 80 things
+MIDDLE = {1: 233, 2: 190, 3: 180}  # where a list this short begins, to be in the middle of the glass
+DARK = {"ink": "#f4f3f1", "soft": "#c0beba", "quiet": "#a5a3a0", "live": "#86cfae", "warn": "#eeb28f", "bad": "#e48b78",
          "on": "#131312", "glass": 11, "edge": 22, "badge": "#10231a", "track": "#292829"}
-DAY = {"ink": "#1a1a1a", "soft": "#4c4a47", "quiet": "#5a5854", "live": "#2f7d5a", "warn": "#b4501a", "bad": "#ad3e2d",
-       "on": "#ffffff", "glass": 8, "edge": 22, "badge": "#ffffff", "track": "#c9c9c9"}
+LIGHT = {"ink": "#1a1a1a", "soft": "#4c4a47", "quiet": "#5a5854", "live": "#2f7d5a", "warn": "#b4501a", "bad": "#ad3e2d",
+         "on": "#ffffff", "glass": 8, "edge": 22, "badge": "#ffffff", "track": "#c9c9c9"}
 Thing = dict[str, Any]
 Row = Mapping[str, Any]
 
 
 class Kit:
     def __init__(self, language: str = "es", backdrop: str = "arena", day: bool = False) -> None:
-        self.language = language if language in ("es", "en") else "es"
+        self.language = language if language in LANGUAGES else "es"
         self.backdrop = backdrop if backdrop in paint.BACKDROPS else "arena"
         self.day = day
-        self.p: dict[str, Any] = DAY if day else NIGHT
+        self.p: dict[str, Any] = LIGHT if day else DARK
         self.told = ""  # a word at the foot, for a moment
 
     def say(self, es: str, en: str) -> str:
@@ -33,9 +36,7 @@ class Kit:
 
     def words(self, both: object, usual: str = "") -> str:
         """Text as ECH0's plugins give it: a string, or one per language."""
-        if isinstance(both, Mapping):
-            both = both.get(self.language) or both.get("es") or both.get("en")
-        return both if isinstance(both, str) and both else usual
+        return words(both, self.language) or usual
 
     # ---- pieces --------------------------------------------------------------------------------------------------------
 
@@ -146,20 +147,28 @@ class Kit:
              turn: str = "", at: int = 0, foot: Sequence[tuple[str, str]] = (), most: int = 0, **more: Any) -> dict[str, Any]:
         """A page of lines. A short one is in the middle of the glass; a long one in pages of ten (`most`): `turn` is the `do` of
         another page of it, without its number, and `at` the one that shows. `foot`: pills under them, (words, do)."""
-        most = most or (ROWS_MOST if not story else 9)
+        most = most or (STORIES_MOST if story else ROWS_MOST)
         pages = max((len(rows) + most - 1) // most, 1)
-        at = min(max(at, 0), pages - 1)
-        shown = list(rows[at * most:(at + 1) * most]) if turn else list(rows[:most])
-        step = 112 if story else 86
-        middle = {1: 233, 2: 190, 3: 180}.get(len(shown), 128) if pages == 1 and not foot else 128
-        begin = begin or (138 if story else middle)
+        at = min(max(at, 0), pages - 1) if turn else 0
+        shown, step = rows[at * most:(at + 1) * most], 112 if story else 86
+        begin = begin or (138 if story else 128 if pages > 1 or foot else MIDDLE.get(len(shown), 128))
         things = [*head, *(t for i, row in enumerate(shown) for t in (self.story if story else self.row)(begin + i * step, row))]
         y = begin + len(shown) * step + (6 if story else 0)
-        pills = [*([(self.say("Los anteriores", "The ones before"), f"{turn}{at - 1}")] if at else []),
-                 *([(self.say("Más", "More"), f"{turn}{at + 1}")] if at < pages - 1 and turn else []), *foot]
-        for i, (words, do) in enumerate(pills):
-            things += self.pill(words, y + i * 78, max(200, wide(words, 26) + 70), do)
-        return self.page(name, things, tall=y + len(pills) * 78 + (30 if pills else 52) if y + len(pills) * 78 > 420 else SIDE, **more)
+        pills = [*(self._turns(at, pages, turn) if turn else []), *foot]
+        for i, (label, do) in enumerate(pills):
+            things += self.pill(label, y + i * 78, max(200, wide(label, 26) + 70), do)
+        end = y + len(pills) * 78
+        return self.page(name, things, tall=end + (30 if pills else 52) if end > 420 else SIDE, **more)
+
+    def _turns(self, at: int, pages: int, turn: str) -> Sequence[tuple[str, str]]:
+        """The ways from page `at` of a list to the ones beside it."""
+        ways = ((at - 1, self.say("Los anteriores", "The ones before")), (at + 1, self.say("Más", "More")))
+        return [(label, f"{turn}{page}") for page, label in ways if 0 <= page < pages]
+
+    def fits(self, words: str) -> bool:
+        """`plain` shows them to their last letter."""
+        return (drawable(words) and len(words) <= WORDS_MOST and self.tall(words, 24, 330, 10_000) <= HIGH_MOST
+                and all(lines(part, 24, 330) <= PART_LINES for part in parts(words)))
 
     def plain(self, name: str, sign: str, title: str, words: str = "", does: Sequence[tuple[Any, ...]] = (), **more: Any) -> dict[str, Any]:
         """A page that says one thing: its mark, its name, its words and what can be done, (words, do[, more])."""
@@ -168,8 +177,8 @@ class Kit:
         z = y + t / 2 + 12
         things = [self.mark(sign, 233, 122, 72), self.text(title, y, 30, w=340, lines=4)]
         for part in parts(words if len(words) <= WORDS_MOST else words[:WORDS_MOST].rsplit(" ", 1)[0] + "…"):
-            n = self.tall(part, 24, 330, 40)
-            things.append(self.text(part, z + n / 2, 24, "soft", w=330, lines=40))
+            n = self.tall(part, 24, 330, PART_LINES)
+            things.append(self.text(part, z + n / 2, 24, "soft", w=330, lines=PART_LINES))
             z += n
         begin = z + 58
         for i, (label, do, *extra) in enumerate(does):
@@ -184,10 +193,10 @@ class Kit:
     def tabs(self, rows: Sequence[tuple[str, str]], y: int, now: str, act: str, room: int = 340) -> list[Thing]:
         each = room // len(rows)
         begin, things = 233 - each * (len(rows) - 1) / 2, []
-        for i, (value, words) in enumerate(rows):
+        for i, (value, label) in enumerate(rows):
             x, on = round(begin + i * each), value == now
             things += [self.box(x, y, each - 8, 52, "ink", do=f"{act}:{value}") if on else self.glass(x, y, each - 8, 52, do=f"{act}:{value}"),
-                       self.text(words, y, 21, "on" if on else "ink", x=x)]
+                       self.text(label, y, 21, "on" if on else "ink", x=x)]
         return things
 
     def gauge(self, x: int, y: int, part: float, r: int = 46, thick: int = 7) -> list[Thing]:

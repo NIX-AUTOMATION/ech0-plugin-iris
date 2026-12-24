@@ -1,4 +1,4 @@
-"""Notificaciones (nix.notify@1): what ECH0 told the person, one by one, and where each one leads."""
+"""Notifications (nix.notify@1): what ECH0 told the person, one by one, and where each one leads."""
 
 from __future__ import annotations
 
@@ -8,12 +8,11 @@ from .scene import Quiet, Scene
 # A page of the panel and the one of Iris that is the same.
 PAGES = {"chat": "chat", "artifacts": "artifacts", "tienda": "store", "plugins": "plugins", "orbit": "orbit", "ayuda": "reports",
          "permisos": "permits", "eventos": "activity", "guias": "guides", "inicio": "home", "ajustes": "settings", "memoria": "memory"}
-FACTORY = {"agent": "V0", "ech0": "ECH0"}
 
 
 def titles(s: Scene) -> dict[str, str]:
     """The plugins' own titles."""
-    rows = (s.read("nix.marketplace", "plugins.list", fresh=20.0) or {}).get("plugins") or [] if s.reach.there("nix.marketplace") else []
+    rows = (s.read("nix.marketplace", "plugins.list", fresh=20.0) or {}).get("plugins") or [] if s.ech0.there("nix.marketplace") else []
     return {str(one.get("name")): s.words(one.get("title"), str(one.get("name"))) for one in rows}
 
 
@@ -21,7 +20,7 @@ def sender(s: Scene, source: str, names: dict[str, str]) -> tuple[str, str]:
     """Who sent it, and its mark."""
     if source.startswith("agent:") or source == "agent":
         return s.agent, "agent"
-    return names.get(source) or FACTORY.get(source) or source.capitalize() or "ECH0", of_plugin(source) if source in PLUGINS else "bell"
+    return names.get(source) or ("" if source == "ech0" else source.capitalize()) or "ECH0", of_plugin(source) if source in PLUGINS else "bell"
 
 
 def notices(s: Scene) -> dict:
@@ -37,7 +36,7 @@ def notices(s: Scene) -> dict:
         rows.append({"mark": mark, "title": one.get("title") or "", "over": f"{who} · {s.ago(one.get('at'))}",
                      "do": f"go:notice:{one['id']}", "end": "" if one.get("read") else "live"})
     foot = [*([(s.say("Marcar leídas", "Mark as read"), "read")] if found.get("unread") else []), (s.say("Limpiar", "Clear"), "clear")]
-    return s.list(name, rows, story=True, turn="go:notices:", at=int(s.arg or 0), foot=foot, on=moments, refresh=10)
+    return s.list(name, rows, story=True, turn="go:notices:", at=s.sheet, foot=foot, on=moments, refresh=10)
 
 
 def notice(s: Scene) -> dict:
@@ -55,7 +54,7 @@ def notice(s: Scene) -> dict:
 
 def opened(s: Scene, arg: str) -> None:
     """Coming to one is reading it."""
-    s.reach.write("nix.notify", "read", {"id": arg})
+    s.ech0.write("nix.notify", "read", {"id": arg})
 
 
 def read(s: Scene, _which: str, _value: str) -> None:
@@ -81,7 +80,7 @@ def tell(s: Scene) -> dict:
         who, mark = sender(s, str(one.get("source") or ""), names)
         rows.append({"mark": mark, "title": who, "note": s.say("puede avisarte", "may tell you") if one.get("allowed") else s.say("callado", "silent"),
                      "on": bool(one.get("allowed")), "do": f"allow:{one['source']}"})
-    return s.list(s.say("Notificaciones", "Notifications"), rows, turn="go:tell:", at=int(s.arg or 0), foot=[(s.say("Ver avisos", "See them"), "go:notices")])
+    return s.list(s.say("Notificaciones", "Notifications"), rows, turn="go:tell:", at=s.sheet, foot=[(s.say("Ver avisos", "See them"), "go:notices")])
 
 
 def dnd(s: Scene, _which: str, _value: str) -> None:

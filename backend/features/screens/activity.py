@@ -1,4 +1,4 @@
-"""Actividad: who did what in ECH0 (nix.activity@1), in the same words as its own page."""
+"""Activity: who did what in ECH0 (nix.activity@1), in the same words as its own page."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def activity(s: Scene) -> dict:
     name = s.say("Actividad", "Activity")
     if not rows:
         return s.page(name, [*tabs, s.text(s.say("Nada todavía", "Nothing yet"), 250, 26, "soft")])
-    return s.list(name, rows, begin=226, head=tabs, story=True, turn="go:activity:", at=int(s.arg or 0), refresh=20)
+    return s.list(name, rows, begin=226, head=tabs, story=True, turn="go:activity:", at=s.sheet, refresh=20)
 
 
 def event(s: Scene) -> dict:

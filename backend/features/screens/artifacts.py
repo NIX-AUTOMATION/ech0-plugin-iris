@@ -1,4 +1,4 @@
-"""Artefactos (nix.artifacts@1): what the person's AI made; Iris opens them on the computer, pins them and turns apps on."""
+"""Artifacts (nix.artifacts@1): what the person's AI made; Iris opens them on the computer, pins them and turns apps on."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from .scene import Quiet, Scene
 
 def made(s: Scene) -> list[dict[str, Any]]:
     """Each with the app of its name, pinned ones first, then the newest."""
-    found, apps = s.reach.together(("nix.artifacts", "artifacts.list"), ("nix.artifacts", "apps.list"))
+    found, apps = s.ech0.together(("nix.artifacts", "artifacts.list"), ("nix.artifacts", "apps.list"))
     if found is None:
         raise Quiet("artifacts.list")
     of = {one.get("name"): one for one in apps or [] if isinstance(one, dict)}
@@ -31,7 +31,7 @@ def artifacts(s: Scene) -> dict:
     if not rows:
         return s.plain(name, "artifacts", s.say("Todavía no hay ninguno", "There are none yet"),
                        s.say("Pídele a tu IA una página o una app y sale aquí.", "Ask your AI for a page or an app and it shows here."), refresh=15)
-    return s.list(name, rows, turn="go:artifacts:", at=int(s.arg or 0), refresh=15)
+    return s.list(name, rows, turn="go:artifacts:", at=s.sheet, refresh=15)
 
 
 def artifact(s: Scene) -> dict:

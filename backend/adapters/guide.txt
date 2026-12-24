@@ -3,9 +3,8 @@
 Iris is a round touch screen (466 x 466 points, black background) the person keeps near, with a small speaker, two side
 buttons and a motion sensor. It runs no code of yours: it draws what a plugin says and tells the plugin what happened to
 it. Iris already shows the person's ECH0 (its home, the chat, artifacts, the Marketplace, notices, settings); a face is
-one more thing on it. **A face is a plugin that provides `nix.faces@1`.** Its title shows in Iris's «Caras»; a touch
-opens it. Change the
-plugin and Iris changes at once: nothing is written to the device.
+one more thing on it. **A face is a plugin that provides `nix.faces@1`.** Its title shows on Iris, in Faces (Caras in
+Spanish); a touch opens it. Change the plugin and Iris changes at once: nothing is written to the device.
 
 Two ways to draw. **`pieces`** place themselves: quick, for a list, a counter, a few buttons. **`canvas`** is free: every
 colour, shape, text, picture and movement where you put it. For anything with a design of its own, use the canvas.
@@ -58,7 +57,7 @@ def setup(ctx):
 
 | Operation | What it answers |
 |---|---|
-| `describe()` | `{"title": {"es", "en"}, "note"?: {"es", "en"}}`: its row in «Caras». Quick: it is asked every minute |
+| `describe()` | `{"title": {"es", "en"}, "note"?: {"es", "en"}}`: its row in Faces. Quick: it is asked every minute |
 | `get(language)` | the view to draw now. Quick too: under a second |
 | `act(do, value, language)` | nothing. It does what the touch asked; Iris calls `get` right after |
 
@@ -101,7 +100,7 @@ say: no title, no arrow. Things are drawn in order, the last one on top.
 
 | Thing | Its keys |
 |---|---|
-| `text` | `text` (line breaks allowed), `size` (its height, 12 to 220; 28), `weight`: `light` or `regular`, `color`, `align`: `left`, `center`, `right` (with left or right, `x` is that edge), `w` (to break lines at that width), `lines` (at most this many, 1 to 40; the rest ends in «…»), `space` (between letters, 0 to 20) |
+| `text` | `text` (line breaks allowed), `size` (its height, 12 to 220; 28), `weight`: `light` or `regular`, `color`, `align`: `left`, `center`, `right` (with left or right, `x` is that edge), `w` (to break lines at that width), `lines` (at most this many, 1 to 40; the rest ends in `…`), `space` (between letters, 0 to 20) |
 | `text` that counts | instead of `text`, `"count": {"from": seconds, "to": seconds}`: Iris counts by itself, up or down, and shows m:ss; `end` is the `do` sent when it gets there |
 | `box` | `w`, `h`, `radius` (half of the side: a circle), `fill`, `line` (its edge's colour), `thick` |
 | `arc` | `r` (to its outer edge), `from`, `to` (angles), `thick`, `color`, `round`: true for round ends |

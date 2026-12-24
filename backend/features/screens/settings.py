@@ -1,12 +1,18 @@
-"""Ajustes: the panel's own, in its order, with the page of Iris itself. A row shows only where its plugin is."""
+"""Settings: the panel's own, in its order, with the page of Iris itself. A row shows only where its plugin is."""
 
 from __future__ import annotations
 
-from ...domain import paint
-from ...domain.kit import SIDE
-from .scene import Scene
+from collections.abc import Callable
+from typing import Any
 
-DARK_AFTER = (30, 60, 300, 0)
+from ...domain import paint
+from ...domain.glass import SIDE
+from ...domain.kit import Thing
+from ...domain.numbers import counted
+from .scene import Scene, fields
+
+Act = Callable[[Scene, str, str], None]
+DARK_AFTER = (30, 60, 300, 0)  # seconds; 0 is never
 
 
 def settings(s: Scene) -> dict:
@@ -17,7 +23,7 @@ def settings(s: Scene) -> dict:
             ("iris", "Iris", "go:iris", ""), ("energy", s.say("Energía", "Energy"), "go:energy", "nix.energy"),
             ("guide", s.say("Ayuda", "Help"), "go:help", "nix.support"), ("exit", s.say("Salir", "Sign out"), "@settings", "")]
     there = [{"mark": mark, "title": title, "do": do} for mark, title, do, needs in rows
-             if not needs or s.reach.there(*((needs.split("@")[0], int(needs.split("@")[1])) if "@" in needs else (needs,)))]
+             if not needs or s.ech0.there(needs)]
     return s.list(s.say("Ajustes", "Settings"), there, most=len(rows))
 
 
@@ -39,35 +45,47 @@ def size(n: object) -> str:
 
 def system(s: Scene) -> dict:
     host = s.need("nix.host", "host.get", fresh=4.0)
-    base = s.read("ech0.base", "base.status", fresh=30.0) or {}
-    update = base.get("update") or {}
+    return s.list(s.say("Sistema", "System"), [*_what_it_is(s, host), *_what_it_opens(s)], begin=296, head=_gauges(s, host), refresh=5)
+
+
+def _gauges(s: Scene, host: dict[str, Any]) -> list[Thing]:
+    """How busy the computer is."""
     memory, disk = host.get("memory") or {}, host.get("disk") or {}
-    parts = [(s.say("Procesador", "Processor"), float(host.get("load") or 0) / 100),
-             (s.say("Memoria", "Memory"), (memory.get("used") or 0) / (memory.get("total") or 1)),
-             (s.say("Disco", "Disk"), 1 - (disk.get("free") or 0) / (disk.get("total") or 1))]
-    head = []
-    for x, (label, part) in zip((119, 233, 347), parts):
-        head += [*s.gauge(x, 158, part), s.text(f"{round(part * 100)}%", 158, 24, x=x), s.text(label, 222, 18, "quiet", x=x)]
-    new = update.get("available") or update.get("version") if update.get("state") in ("available", "ready") else ""
-    os_ = host.get("os") or {}
-    news = s.read("nix.host", "news.list", fresh=600.0) or {}
-    rows = [{"mark": "ui", "title": f"ECH0 {base.get('version') or news.get('version') or ''}".strip(),
+    busy = [(s.say("Procesador", "Processor"), float(host.get("load") or 0) / 100),
+            (s.say("Memoria", "Memory"), (memory.get("used") or 0) / (memory.get("total") or 1)),
+            (s.say("Disco", "Disk"), 1 - (disk.get("free") or 0) / (disk.get("total") or 1))]
+    return [thing for x, (label, part) in zip((119, 233, 347), busy) for thing in (
+        *s.gauge(x, 158, part), s.text(f"{round(part * 100)}%", 158, 24, x=x), s.text(label, 222, 18, "quiet", x=x))]
+
+
+def _what_it_is(s: Scene, host: dict[str, Any]) -> list[dict[str, Any]]:
+    base, news = fields(s.read("ech0.base", "base.status", fresh=30.0)), fields(s.read("nix.host", "news.list", fresh=600.0))
+    update, os_ = fields(base.get("update")), fields(host.get("os"))
+    new = (update.get("available") or update.get("version")) if update.get("state") in ("available", "ready") else ""
+    about = (str(os_.get("name") or ""), str(os_.get("version") or "").split(" ")[0], size(fields(host.get("memory")).get("total")))
+    return [{"mark": "ui", "title": f"ECH0 {base.get('version') or news.get('version') or ''}".strip(),
              "note": s.say(f"Hay una nueva: {new}", f"There is a new one: {new}") if new else s.say("la versión de aquí", "the version here"), "end": "live" if new else ""},
-            {"mark": "computer", "title": s.here, "note": " ".join(x for x in (str(os_.get("name") or ""), str(os_.get("version") or "").split(" ")[0], size(memory.get("total"))) if x)},
-            {"mark": "palette", "title": s.say("Apariencia", "Appearance"), "note": paint.BACKDROPS[s.backdrop][s.language == "en"], "do": "go:look"},
-            {"mark": "globe", "title": s.say("Idioma", "Language"), "note": s.say("Español", "English"), "do": "go:language"},
-            *([{"mark": "permissions", "title": s.say("Permisos", "Permissions"), "note": s.say("micrófono, cámara…", "microphone, camera…"), "do": "go:permits"}]
-              if s.reach.there("nix.permissions") else []),
-            *([{"mark": "system-events", "title": s.say("Actividad", "Activity"), "note": s.say("quién hizo qué", "who did what"), "do": "go:activity"}]
-              if s.reach.there("nix.activity") else [])]
-    return s.list(s.say("Sistema", "System"), rows, begin=296, head=head, refresh=5)
+            {"mark": "computer", "title": s.here, "note": " ".join(x for x in about if x)}]
+
+
+def _what_it_opens(s: Scene) -> list[dict[str, Any]]:
+    rows = [("palette", s.say("Apariencia", "Appearance"), backdrop(s), "go:look", ""),
+            ("globe", s.say("Idioma", "Language"), s.say("Español", "English"), "go:language", ""),
+            ("permissions", s.say("Permisos", "Permissions"), s.say("micrófono, cámara…", "microphone, camera…"), "go:permits", "nix.permissions"),
+            ("system-events", s.say("Actividad", "Activity"), s.say("quién hizo qué", "who did what"), "go:activity", "nix.activity")]
+    return [{"mark": mark, "title": title, "note": note, "do": do} for mark, title, note, do, needs in rows if not needs or s.ech0.there(needs)]
+
+
+def backdrop(s: Scene) -> str:
+    """The name of the panel's background."""
+    return s.say(*paint.BACKDROPS[s.backdrop][:2])
 
 
 def look(s: Scene) -> dict:
     """The panel's own: a change here is one there."""
     theme = str(s.look.get("theme") or "sistema")
     things = [*s.tabs([("noche", s.say("Noche", "Night")), ("dia", s.say("Día", "Day")), ("sistema", s.say("Auto", "Auto"))], 122, theme, "theme"),
-              s.text(paint.BACKDROPS[s.backdrop][s.language == "en"], 184, 22, "soft")]
+              s.text(backdrop(s), 184, 22, "soft")]
     for i, (key, (_, _, colour)) in enumerate(paint.BACKDROPS.items()):
         x, y = 125 + i % 4 * 72, 246 + i // 4 * 72
         things += [s.box(x, y, 54, 54, colour, do=f"backdrop:{key}"), *([s.box(x, y, 66, 66, line=s.p["ink"], thick=2)] if key == s.backdrop else [])]
@@ -94,8 +112,8 @@ def security(s: Scene) -> dict:
 def net(s: Scene) -> dict:
     """How ECH0 is reached from outside: its address, and what is open."""
     kept = (s.need("nix.account", "account.get", fresh=30.0).get("account")) or {}
-    web = s.read("nix.entry", "web_access.get") if s.reach.there("nix.entry") else None
-    mcp = s.read("nix.mcp@2", "server.get") if s.reach.there("nix.mcp", 2) else None
+    web = s.read("nix.entry", "web_access.get") if s.ech0.there("nix.entry") else None
+    mcp = s.read("nix.mcp@2", "server.get") if s.ech0.there("nix.mcp@2") else None
     rows = [{"mark": "globe", "title": s.say("Tu dirección", "Your address"), "note": str(kept.get("hostname") or s.say("sin cuenta", "no account")), "end": "live" if kept.get("hostname") else "quiet"}]
     if isinstance(web, dict):
         rows.append({"mark": "tunnel", "title": s.say("Entrar por internet", "Come in from the internet"), "note": s.say("abierto para ti", "open for you") if web.get("on") else s.say("cerrado", "closed"),
@@ -121,7 +139,7 @@ def iris(s: Scene) -> dict:
     after = s.say("nunca", "never") if not dark else s.say(f"a los {dark} segundos", f"after {dark} seconds") if dark < 120 else \
         s.say(f"a los {dark // 60} minutos", f"after {dark // 60} minutes")
     rows = [{"mark": "moon", "title": s.say("Se apaga sola", "Goes dark by itself"), "note": after, "do": "dark"},
-            {"mark": "bell", "title": s.say("Escucha apagada", "Listens in the dark"), "note": s.say("para avisarte", "to tell you things"), "on": own["reach"], "do": "reach"},
+            {"mark": "bell", "title": s.say("Seguir atenta", "Keep listening"), "note": s.say("aunque esté apagada", "even when it is dark"), "on": own["reach"], "do": "reach"},
             {"mark": "globe", "title": s.say("Idioma", "Language"), "note": s.say("Español", "English"), "do": "go:language"},
             {"mark": "wifi", "title": s.say("Wifi y salir", "Wifi and sign out"), "note": str(s.device.said.get("network") or ""), "do": "@settings"},
             {"mark": "iris", "title": s.say("Su programa", "Its program"), "note": s.say(f"Poner la {new}", f"Get {new}") if new else str(s.device.said.get("version") or ""),
@@ -132,14 +150,16 @@ def iris(s: Scene) -> dict:
     return s.page("Iris", things, tall=max(SIDE, 440 + len(rows) * 86 + 20))
 
 
-def own_setting(key: str, value_of) -> object:
+def own_setting(key: str, value_of: Callable[[Scene, str], object]) -> Act:
+    """A setting of the device itself."""
     def act(s: Scene, _which: str, value: str) -> None:
         s.devices.set(s.device, {key: value_of(s, value)})
     return act
 
 
-def number(value: str, least: int) -> int:
-    return max(least, min(100, int(value))) if value.isdigit() else least
+def next_dark(now: int) -> int:
+    """The next of the usual waits; one that is none of them goes to a minute."""
+    return DARK_AFTER[(DARK_AFTER.index(now) + 1) % len(DARK_AFTER)] if now in DARK_AFTER else DARK_AFTER[1]
 
 
 def program(s: Scene, _which: str, _value: str) -> None:
@@ -153,7 +173,8 @@ def choose(s: Scene, which: str, _value: str) -> None:
         s.language = which
 
 
-def panel_look(key: str) -> object:
+def panel_look(key: str) -> Act:
+    """How the panel looks, and Iris with it."""
     def act(s: Scene, which: str, _value: str) -> None:
         s.try_("nix.host", "look.set", {key: which})
     return act
@@ -167,9 +188,8 @@ def awake(s: Scene, _which: str, _value: str) -> None:
 
 SCREENS = {"settings": settings, "account": account, "system": system, "look": look, "language": language, "security": security, "net": net,
            "energy": energy, "iris": iris}
-ACTS = {"light": own_setting("light", lambda s, v: number(v, 5)), "volume": own_setting("volume", lambda s, v: number(v, 0)),
-        "dark": own_setting("dark_after", lambda s, _v: DARK_AFTER[(DARK_AFTER.index(s.device.settings["dark_after"]) + 1) % 4
-                                                                 if s.device.settings["dark_after"] in DARK_AFTER else 1]),
+ACTS = {"light": own_setting("light", lambda _s, v: counted(v)), "volume": own_setting("volume", lambda _s, v: counted(v)),
+        "dark": own_setting("dark_after", lambda s, _v: next_dark(s.device.settings["dark_after"])),
         "reach": own_setting("reach", lambda s, _v: not s.device.settings["reach"]), "program": program, "language": choose,
         "theme": panel_look("theme"), "backdrop": panel_look("backdrop"), "awake": awake}
 SURE = frozenset({"theme", "backdrop", "awake", "program"})
