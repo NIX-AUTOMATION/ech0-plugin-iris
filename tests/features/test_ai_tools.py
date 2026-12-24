@@ -106,6 +106,15 @@ def test_what_the_ai_asks_wrong_is_said_and_nothing_is_done(iris, arguments, sai
     assert device.done == [] and json.loads(h.call_tool("control", {})["text"])["settings"]["light"] == 80
 
 
+@pytest.mark.parametrize("seconds", [0, -5])
+def test_a_view_shown_for_no_time_stays_the_usual_time(iris, seconds):
+    """`shown` is only said of what the person can see."""
+    h, device, _ = iris
+    device.ask()
+    shown = json.loads(h.call_tool("show", {"view": {"canvas": [{"type": "text", "text": "Hello"}]}, "seconds": seconds})["text"])
+    assert shown["shown"] and device.ask()["view"]["canvas"][0]["text"] == "Hello"
+
+
 def test_numbers_of_the_ai_that_are_none_are_left_out(iris):
     h, device, _ = iris
     device.ask()

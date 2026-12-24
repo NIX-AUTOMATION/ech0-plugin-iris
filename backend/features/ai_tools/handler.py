@@ -67,7 +67,8 @@ class Tools:
         if not any(thing.get("do") or thing.get("hold") for thing in things):
             view["on"] = {"tap": home.HOME, **view.get("on", {})}  # nothing on it to touch: a touch anywhere takes it away
         wait = bounded(arguments.get("wait"), 0, WAIT_MOST_S, 0)
-        self.devices.show(one, view, max(bounded(arguments.get("seconds"), 0, SHOW_MOST_S, SHOW_S), wait))
+        stays = bounded(arguments.get("seconds"), 0, SHOW_MOST_S, SHOW_S) or SHOW_S  # no time at all would never be seen
+        self.devices.show(one, view, max(stays, wait))
         answer: dict[str, Any] = {"shown": True, "problems": problems}
         if wait:
             touched = self.devices.wait_for(lambda: one.touched, wait)
