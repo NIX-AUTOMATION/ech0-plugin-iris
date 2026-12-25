@@ -109,10 +109,10 @@ class Glass:
             finally:
                 self.devices.tell()
         view, _ = self.draw(one, language, self.requester())
-        found = {"seen": seal(view), "view": view}
+        seen = seal(view)
         if one.new:
-            self.devices.drew(one, found["seen"])
-        return found
+            self.devices.drew(one, seen)
+        return {"seen": seen, "view": view}
 
     def image(self, iris: str, name: str) -> Any:
         data = self.devices.picture(name)

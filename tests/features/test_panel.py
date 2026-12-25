@@ -157,7 +157,7 @@ def test_the_page_can_look_while_devices_come_in(iris):
             try:
                 h.call("nix.iris", 1, "view.get", {"iris": f"i{i}-{n}", "device": Device.SELF})
                 panel(h, "devices.list")
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - in a thread: whatever fails is told to the test, which asserts it
                 wrong.append(err)
 
     threads = [threading.Thread(target=come, args=(i,)) for i in range(6)]

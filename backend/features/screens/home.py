@@ -9,7 +9,7 @@ from typing import Any
 
 from ...domain.glass import SIDE
 from ...domain.home import clock, minute_left
-from ...domain.kit import Thing
+from ...domain.kit import Faded, Thing
 from ...domain.letters import wide
 from ...domain.numbers import bounded
 from .activity import line
@@ -69,8 +69,9 @@ def _week(activity: Mapping[str, Any]) -> list[int]:
 def _bars(s: Scene, week: list[int], y: int) -> list[Thing]:
     things = [s.caption(s.say("Esta semana", "This week"), y - 44)]
     for i, n in enumerate(week):
+        fade: Faded = {"opacity": 45} if i < 6 else {}
         h, x = max(4, round(n * 120 / max(week))), 107 + i * 42
-        things += [s.box(x, y + 120 - h / 2, 20, h, "ink", radius=6, **({"opacity": 45} if i < 6 else {})),
+        things += [s.box(x, y + 120 - h / 2, 20, h, "ink", radius=6, **fade),
                    s.text(LETTERS[s.language][(s.now.weekday() + i + 1) % 7], y + 146, 18, "soft", x=x)]
     return things
 
@@ -112,8 +113,8 @@ def _day(s: Scene, top: int) -> tuple[list[Thing], int]:
     if today:
         things.append(s.caption(s.say("Hoy", "Today"), y - 44))
         y += 20
-        for at, said in today:
-            things += [s.text(at.strftime("%H:%M"), y - (s.tall(said, 24, 250, 2) - s.tall("a", 24, 250)) / 2, 20, "soft", x=76, align="left"),
+        for moment, said in today:
+            things += [s.text(moment.strftime("%H:%M"), y - (s.tall(said, 24, 250, 2) - s.tall("a", 24, 250)) / 2, 20, "soft", x=76, align="left"),
                        s.text(said, y, 24, x=146, align="left", w=250, lines=2)]
             y += 92
         things.append(s.box(233, y - 92 * len(today) / 2 - 46, 404, 92 * len(today), do="go:activity"))

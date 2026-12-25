@@ -76,9 +76,9 @@ def _moments(c: Cleaner, answer: Mapping[str, Any], view: dict[str, Any]) -> Non
         if answer.get(key) is True:
             view[key] = True
     if answer.get("sound") is not None:
-        found = notes(answer["sound"])
-        if found:
-            view["sound"] = found
+        sound = notes(answer["sound"])
+        if sound:
+            view["sound"] = sound
         else:
             c.say("`sound` is a name (ding, done, alarm, error) or up to 32 [hertz, milliseconds]")
 

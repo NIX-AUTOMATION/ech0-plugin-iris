@@ -23,7 +23,26 @@ What installs, deletes or gives a permission counts only from the person's own f
 | It listens to | `FaceChanged`, which a face publishes when it has something new, and the changes of the parts of ECH0 it shows |
 | Screen | `ui/screen.js`, in Settings |
 
-Every other contract it reads is optional: a part that is missing, or answers badly, has a page that says so.
+## What it uses
+
+Every one of them is optional: a part that is missing has no page, and one that does not answer has a page that says so.
+
+| Contract | What it is for |
+|---|---|
+| `nix.host@1` | the panel's background, theme and look; the computer's load, memory and disk; the version of ECH0 |
+| `nix.chat@1`, `nix.agent@1` | the conversation: read, write, stop, allow or deny what the AI asks, choose the model; the AI's name and manner |
+| `nix.memory@1` | the memories: list, search, read and forget; the subjects; the figures of Home |
+| `nix.artifacts@1`, `nix.publish@1` | the artifacts and the apps: open one on the computer, pin it, turn an app on or off; which are public |
+| `nix.marketplace@1`, `nix.maker@1` | the store and the plugins: search, install, update, turn on or off; those made here with the AI |
+| `nix.notify@1`, `nix.activity@1` | the notices: list, mark as read, clear, who may send them, “do not disturb”; and who did what |
+| `nix.orbit@1` | the name of this computer, the person's others, whether they answer, and what is synced |
+| `nix.account@1` | the person's name, e-mail and address |
+| `nix.permissions@1` | what the system lets ECH0 use (the microphone, the camera), and asking for one |
+| `nix.energy@1` | whether the computer stays awake while the AI works, and changing it |
+| `nix.guard@1`, `nix.entry@1` | whether installing asks for the password, and whether ECH0 is open to the internet: both are only shown |
+| `nix.mcp@2` | the AIs that connect from outside: the server on or off, and what they may do |
+| `nix.support@1`, `nix.guide@1` | writing to NIX and its answers; the guides of the plugins, step by step |
+| `nix.live@1` | telling the page Iris that a device changed |
 
 ## What it keeps
 

@@ -25,8 +25,8 @@ def artifacts(s: Scene) -> dict:
     rows, name = [], s.say("Artefactos", "Artifacts")
     for one in made(s):
         app, on = one["app"], bool((one["app"] or {}).get("running"))
-        note = {} if not app else {"note": s.say("Corriendo", "Running") if on else s.say("Apagado", "Off")}
-        rows.append({"mark": "artifacts", "title": named(s, one), **(note or {"lines": 2}), "do": f"go:artifact:{one['name']}",
+        under: dict[str, str | int] = {"note": s.say("Corriendo", "Running") if on else s.say("Apagado", "Off")} if app else {"lines": 2}
+        rows.append({"mark": "artifacts", "title": named(s, one), **under, "do": f"go:artifact:{one['name']}",
                      "end": "live" if on else "ink" if one.get("pinned") else ""})
     if not rows:
         return s.plain(name, "artifacts", s.say("Todavía no hay ninguno", "There are none yet"),

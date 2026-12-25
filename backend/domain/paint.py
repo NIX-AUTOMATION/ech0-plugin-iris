@@ -26,13 +26,13 @@ BACKDROPS = {
 Colour = tuple[float, float, float]
 
 
-def drawn(name: str, size: object) -> bool:
+def drawn(name: str, size: int | str) -> bool:
     """There is a picture of it at that size."""
     return f"{name}-{size}" in SHAPES
 
 
 @lru_cache(maxsize=512)
-def icon(name: str, size: object, ink: str) -> bytes:
+def icon(name: str, size: int | str, ink: str) -> bytes:
     """A picture whose sixteen colours are one, from clear to whole."""
     side, shape = SHAPES[f"{name}-{size}"]
     return png.file((side, side), 4, png.PALETTE, base64.b64decode(shape), png.part(b"PLTE", bytes.fromhex(ink[1:]) * 16),
