@@ -152,7 +152,8 @@ def test_every_change_outside_iris_asks_for_a_finger(whole):
         for one in glass.go(page).view["canvas"]:
             do = str(one.get("do", ""))
             name, sure = do.removeprefix("@").partition(":")[0], one.get("sure", False)
-            assert sure == (name in screens.SURE or do.removeprefix("@") in screens.OWN), one
+            page_of = ":".join(do.removeprefix("@").split(":")[:2])
+            assert sure == (name in screens.SURE or page_of in screens.CARRIED), one
             assert not sure or do.startswith("@"), one
 
 
@@ -274,18 +275,35 @@ def test_a_new_notice_shows_and_sounds_once(whole):
     world.latest += 1
     time.sleep(1.1)
     glass.look(seen=glass.answer["seen"], kept=glass.answer["device"]["kept"], wait=10)
-    assert "Something came" in glass.words() and glass.view["sound"] and glass.view["wake"] is True
+    assert "Algo llegó" in glass.words() and glass.view["sound"] and glass.view["wake"] is True
     time.sleep(3.1)
-    assert "Something came" not in glass.look().words() and "sound" not in glass.view
+    assert "Algo llegó" not in glass.look().words() and "sound" not in glass.view
     world.latest, world.dnd = world.latest + 1, True
     time.sleep(2.1)
     assert "sound" not in glass.look().view, "not when the person said not to disturb"
 
 
-def test_opening_a_notice_reads_it(whole):
+def test_opening_a_notice_reads_it_with_the_person_s_touch(whole):
     h, _, glass = whole
     glass.go("notices").touch("go:notice:n0")
-    assert last(h, "read").arguments == {"id": "n0"} and "go:chat" in glass.does()
+    asked = last(h, "read")
+    assert asked.arguments == {"id": "n0"} and asked.requester["who"] == "owner" and "go:chat" in glass.does()
+
+
+def test_a_notice_the_ai_opens_shows_and_stays_unread(whole):
+    h, _, glass = whole
+    glass.go("notices").touch("go:notice:n0", sure=False)
+    assert glass.place == "notice" and not h.calls_to(None, "read")
+
+
+@pytest.mark.parametrize(("language", "title", "body"), [("es", "Algo llegó", None), ("en", "Something came", "In English")])
+def test_a_notice_says_it_in_the_language_of_the_glass(tmp_path, language, title, body):
+    with started(tmp_path) as h:
+        World(h)
+        glass = Glass(h, language).go("notices")
+        assert title in glass.words()
+        glass.touch("go:notice:n0")
+        assert title in glass.words() and (body is None or any(words.startswith(body) for words in glass.words()))
 
 
 def test_a_face_never_gets_the_person_s_click(whole):
@@ -402,6 +420,28 @@ def test_the_second_page_of_what_only_the_person_reads_opens(whole):
     first = glass.words()
     glass.touch("go:reports:1")
     assert glass.place == "reports" and glass.words() != first and last(h, "reports.list").requester["who"] == "owner"
+
+
+@pytest.mark.parametrize(("language", "states", "answered"), [
+    ("es", ["Recibido", "En proceso", "Esperando tu respuesta", "Resuelto", "Cancelado"], "Respuesta nueva"),
+    ("en", ["Received", "In progress", "Waiting for your answer", "Solved", "Cancelled"], "New answer")])
+def test_each_report_says_how_it_goes_and_since_when(tmp_path, language, states, answered):
+    with started(tmp_path) as h:
+        World(h)
+        glass, over = Glass(h, language).go("help", "reports"), []
+        for sheet in (1, 2, 3):
+            over += [words for words in glass.words() if " · " in words]
+            if f"go:reports:{sheet}" in glass.does():
+                glass.touch(f"go:reports:{sheet}")
+        assert [words.partition(" · ")[0] for words in over[:6]] == [*states, answered]
+        assert all(words.partition(" · ")[2] for words in over)
+
+
+@pytest.mark.parametrize(("language", "words"), [("es", "Inicia sesión con tu cuenta de NIX"), ("en", "Sign in with your NIX account")])
+def test_without_an_account_my_reports_says_to_sign_in(tmp_path, language, words):
+    with started(tmp_path) as h:
+        World(h, signed_in=False)
+        assert any(one.startswith(words) for one in Glass(h, language).go("help", "reports").words())
 
 
 ASKS = [{"kind": "network", "target": "api.example.com", "purpose": {"es": "Leer el clima", "en": "Read the weather"}, "optional": True},

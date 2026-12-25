@@ -19,8 +19,8 @@ def both(words):
 class World:
     """`without`: contracts that nobody gives (`*`: all of them); `slow` and `broken` are how the changes go."""
 
-    def __init__(self, h, much=True, without=()):
-        self.h, self.much, self.without = h, much, without
+    def __init__(self, h, much=True, without=(), signed_in=True):
+        self.h, self.much, self.without, self.signed_in = h, much, without, signed_in
         self.slow, self.broken = 0, False
         self.look = {"theme": "noche", "backdrop": "niebla", "surface": "vidrio"}
         self.turn, self.unread, self.latest, self.dnd, self.running = None, 3, 7, False, True
@@ -67,7 +67,7 @@ class World:
             "nix.energy@1": {"keep_awake.get": lambda: {"awake": False, "can": True}},
             "nix.permissions@1": {"capabilities.list": lambda: [{"id": x, "title": both(LONG), "state": y, "action": "ask", "level": "a"} for x, y in
                                                                 (("microphone", "missing"), ("screen", "granted"), ("camera", "unknown"), ("photos", "not_applicable"), *((f"p{i}", "missing") for i in range(n)))]},
-            "nix.support@1": {"reports.list": self._mine("reports.list", {"reports": [{"id": i, "text": LONG * 2, "state": "answered", "created_at": AT, "unread": True} for i in range(n)]})},
+            "nix.support@1": {"reports.list": self._mine("reports.list", self._reports(n))},
             "nix.guide@1": {"guides.list": lambda: [{"name": x["name"], "steps": 3} for x in named], "guides.get": lambda name: {"steps": [{"title": both(LONG), "text": both(BODY), "place": "x"}] * 3}},
             "nix.maker@1": {"sources.list": lambda: {"sources": [{"name": f"mine-{i}", "title": both(LONG), "version": "1.0.0", "published": True} for i in range(n)]}},
             "nix.publish@1": {"publications.list": lambda: [{"name": f"p{i}", "title": LONG} for i in range(n)]},
@@ -80,6 +80,7 @@ class World:
                 "nix.support@1": ("report.send",), "nix.notify@1": ("read", "clear", "settings.set")}.items():
             for name in changes:
                 t[contract][name] = lambda _which=name, **_: self.changed(_which)
+        t["nix.notify@1"].update({name: self._theirs(name) for name in ("read", "clear", "settings.set")})
         for contract, table in t.items():
             if contract not in without and "*" not in without:
                 h.add_peer("peer-" + contract[4:].partition("@")[0], {contract: table})
@@ -99,8 +100,23 @@ class World:
         return [{"id": f"M{i}", "kind": ("semantic", "episodic", "procedural")[i % 3], "title": LONG, "body": "x", "created_at": "2026-12-22T15:00:00", "updated_at": "2026-12-22T15:00:00"} for i in range(n)]
 
     def _notices(self, n):
-        return [{"id": f"n{i}", "seq": self.latest - i, "at": AT, "title": LONG if i else "Something came", "body": LONG * 4, "source": "agent" if i % 2 else "energy", "level": "info", "url": "/v1/chat",
-                 "group": None, "read": i > 2, "banner": True} for i in range(n)]
+        return [{"id": f"n{i}", "seq": self.latest - i, "at": AT, "title": LONG if i else "Algo llegó", "body": LONG * 4, "source": "agent" if i % 2 else "energy", "level": "info", "url": "/v1/chat",
+                 "group": None, "read": i > 2, "banner": True, **({} if i else {"title_en": "Something came", "body_en": "In English"})} for i in range(n)]
+
+    def _reports(self, n):
+        """`reports.list` of nix.support@1: the first ones have each of its states."""
+        states = ("new", "in_progress", "waiting", "solved", "cancelled")
+        return {"account": {"signed_in": self.signed_in, "reason": None if self.signed_in else "signed_out"}, "fresh": True,
+                "reports": [{"id": i, "ref": f"R{i}", "kind": "problem", "title": LONG * 2, "state": states[i % 5], "closed": i % 5 > 2, "created": AT, "plugin": None, "plugin_title": None,
+                             "answers": 0, "answer": None, "unread": i == 5} for i in range(n if self.signed_in else 0)]}
+
+    def _theirs(self, operation):
+        """What nix.notify@1 lets a plugin do to its own notices only, and to everybody's with the person's touch."""
+        def change(**_):
+            if (self.h.calls_to(None, operation)[-1].requester or {}).get("who") != "owner":
+                raise errors.Refused("only the person")
+            return self.changed(operation)
+        return change
 
     def _events(self, n):
         return [{"seq": i, "id": f"E{i}", "type": "nix.memory.memories.remember", "time": AT, "source": "gateway", "source_title": both("Door"),

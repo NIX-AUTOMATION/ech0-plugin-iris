@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from .marks import PLUGINS, of_plugin
 from .scene import Quiet, Scene
 
@@ -23,6 +26,11 @@ def sender(s: Scene, source: str, names: dict[str, str]) -> tuple[str, str]:
     return names.get(source) or ("" if source == "ech0" else source.capitalize()) or "ECH0", of_plugin(source) if source in PLUGINS else "bell"
 
 
+def worded(s: Scene, one: Mapping[str, Any], part: str) -> str:
+    """The `title` or the `body` of a notice in the language of the glass, when it came in both."""
+    return str((one.get(f"{part}_en") if s.language == "en" else "") or one.get(part) or "")
+
+
 def notices(s: Scene) -> dict:
     found, name = s.need("nix.notify", "list", {"limit": 45}), s.say("Notificaciones", "Notifications")
     items, names = found.get("items") or [], titles(s)
@@ -33,7 +41,7 @@ def notices(s: Scene) -> dict:
     rows = []
     for one in items:
         who, mark = sender(s, str(one.get("source") or ""), names)
-        rows.append({"mark": mark, "title": one.get("title") or "", "over": f"{who} · {s.ago(one.get('at'))}",
+        rows.append({"mark": mark, "title": worded(s, one, "title"), "over": f"{who} · {s.ago(one.get('at'))}",
                      "do": f"go:notice:{one['id']}", "end": "" if one.get("read") else "live"})
     foot = [*([(s.say("Marcar leídas", "Mark as read"), "read")] if found.get("unread") else []), (s.say("Limpiar", "Clear"), "clear")]
     return s.list(name, rows, story=True, turn="go:notices:", at=s.sheet, foot=foot, on=moments, refresh=10)
@@ -47,14 +55,15 @@ def notice(s: Scene) -> dict:
     who, mark = sender(s, str(one.get("source") or ""), titles(s))
     page = PAGES.get(str(one.get("url") or "").removeprefix("/v1/").split("#")[0].split("?")[0])
     does = [*([(s.say("Ver", "See it"), f"go:{page}")] if page else []), (s.say("Borrar", "Delete"), f"drop:{s.arg}")]
-    body = " ".join(str(one.get("body") or "").split())
-    return s.plain(s.say("Notificaciones", "Notifications"), mark if mark != "bell" else "notifications", one.get("title") or who,
+    body = " ".join(worded(s, one, "body").split())
+    return s.plain(s.say("Notificaciones", "Notifications"), mark if mark != "bell" else "notifications", worded(s, one, "title") or who,
                    f"{body}\n{who} · {s.ago(one.get('at'))}" if body else f"{who} · {s.ago(one.get('at'))}", does)
 
 
 def opened(s: Scene, arg: str) -> None:
-    """Coming to one is reading it."""
-    s.ech0.write("nix.notify", "read", {"id": arg})
+    """Coming to one is reading it, for the person: one the AI opens on the glass stays unread."""
+    if s.sure:
+        s.do("nix.notify", "read", {"id": arg})
 
 
 def read(s: Scene, _which: str, _value: str) -> None:

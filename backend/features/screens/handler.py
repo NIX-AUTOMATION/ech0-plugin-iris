@@ -26,7 +26,8 @@ PARTS = (home, chat, artifacts, store, notices, computers, settings, memory, act
 PAGES: dict[str, Callable[[Scene], dict]] = {name: draw for part in PARTS for name, draw in part.SCREENS.items()}
 ACTS: dict[str, Callable[[Scene, str, str], None]] = {name: act for part in PARTS for name, act in part.ACTS.items()}
 SURE = frozenset().union(*(part.SURE for part in PARTS))
-OWN = frozenset({"go:account", "go:reports"})  # what only the person reads: these open with their finger too
+OWN = frozenset({"go:account", "go:reports"})  # what only the person reads: these open with their finger alone
+CARRIED = OWN | {"go:notice"}                  # and coming to a notice marks it as read, which only theirs does
 LISTS = frozenset({"faces", "artifacts", "store", "found", "plugins", "notices", "computers", "tell", "memory", "activity", "chat", "models",
                    "topics", "permits", "mcp", "tools", "maker", "publishing", "reports", "guides"})  # with more than one sheet
 # After these, what the pages show may be another thing.
@@ -68,7 +69,7 @@ class Screens:
                            s.say("Esta parte de tu ECH0 no contesta, o ya no está.", "This part of your ECH0 does not answer, or is not here any more."), refresh=6)
         for thing in view["canvas"]:
             does = str(thing.get("do", "")).split(":")
-            if does[0] in SURE or ":".join(does[:2]) in OWN:  # after the page's name, its sheet
+            if does[0] in SURE or ":".join(does[:2]) in CARRIED:  # after the page's name, its sheet
                 thing.update(sure=True, do="@" + thing["do"])
         view["place"] = f"{place.visit % 1_000_000}:{place.name}{f'+{counted(place.arg)}' if place.name in LISTS else ''}"[:23]
         if ding:
@@ -99,7 +100,7 @@ class Screens:
         if not newest or newest.get("read") or newest.get("banner") is False or (s.place.name == "chat" and newest.get("source") == "agent"):
             return False
         if s.place.name != "notices":
-            s.tell(str(newest.get("title") or ""))
+            s.tell(notices.worded(s, newest, "title"))
         s.state.notes["ding"] = True
         return True
 

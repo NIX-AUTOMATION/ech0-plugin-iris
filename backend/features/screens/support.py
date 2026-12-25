@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from ech0_plugin import errors
 
 from ...domain.numbers import counted
 from .marks import of_plugin
 from .scene import Quiet, Scene
 from .store import owned, titled
+
+
+# How a report goes, with the words of Help on the computer.
+STATES = {"new": ("Recibido", "Received"), "in_progress": ("En proceso", "In progress"), "waiting": ("Esperando tu respuesta", "Waiting for your answer"),
+          "solved": ("Resuelto", "Solved"), "cancelled": ("Cancelado", "Cancelled")}
 
 
 def help_(s: Scene) -> dict:
@@ -24,12 +32,20 @@ def reports(s: Scene) -> dict:
     found = s.mine("nix.support", "reports.list")
     if found is None:
         raise Quiet("reports.list")
-    states = {"solved": ("Resuelto", "Solved"), "closed": ("Cerrado", "Closed"), "answered": ("Te contestaron", "Answered"), "open": ("Recibido", "Received"), "new": ("Recibido", "Received")}
-    rows = [{"mark": "edit", "title": str(one.get("text") or one.get("title") or one.get("subject") or ""), "over": f"{s.say(*states.get(str(one.get('state') or one.get('status')), ('Enviado', 'Sent')))} · {s.ago(one.get('created_at') or one.get('at'))}",
+    if (found.get("account") or {}).get("signed_in") is False:
+        return s.plain(name, "user", s.say("Inicia sesión con tu cuenta de NIX", "Sign in with your NIX account"),
+                       s.say("En la computadora. Aquí verás tus reportes.", "On the computer. You will see your reports here."))
+    rows = [{"mark": "edit", "title": str(one.get("title") or ""), "over": f"{_goes(s, one)} · {s.ago(one.get('created'))}",
              "end": "live" if one.get("unread") else ""} for one in found.get("reports") or []]
     if not rows:
         return s.plain(name, "guide", s.say("No has enviado ninguno", "You have sent none"))
     return s.list(name, rows, story=True, turn="go:reports:", at=s.sheet)
+
+
+def _goes(s: Scene, one: Mapping[str, Any]) -> str:
+    if one.get("unread"):
+        return s.say("Respuesta nueva", "New answer")
+    return s.say(*STATES.get(str(one.get("state")), STATES["in_progress"]))
 
 
 def report(s: Scene, which: str, value: str) -> None:
