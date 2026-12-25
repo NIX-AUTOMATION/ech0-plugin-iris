@@ -296,6 +296,19 @@ def test_a_notice_the_ai_opens_shows_and_stays_unread(whole):
     assert glass.place == "notice" and not h.calls_to(None, "read")
 
 
+@pytest.mark.parametrize(("language", "name"), [("es", "Permiso microphone"), ("en", "Permission microphone")])
+def test_a_permission_is_named_in_the_language_of_the_glass(tmp_path, language, name):
+    with started(tmp_path) as h:
+        World(h)
+        assert name in Glass(h, language).go("permits").words()
+
+
+def test_an_older_accesos_names_a_permission_with_its_title(whole):
+    h, _, glass = whole
+    h.add_peer("peer-permissions", {"nix.permissions@1": {"capabilities.list": lambda: [{"id": "microphone", "title": "Microphone", "state": "missing", "action": "ask"}]}})
+    assert "Microphone" in glass.go("permits").words()
+
+
 @pytest.mark.parametrize(("language", "title", "body"), [("es", "Algo llegó", None), ("en", "Something came", "In English")])
 def test_a_notice_says_it_in_the_language_of_the_glass(tmp_path, language, title, body):
     with started(tmp_path) as h:

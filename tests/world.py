@@ -65,7 +65,7 @@ class World:
                           "tools.list": lambda: [{"name": "read", "enabled": True}] * 64, "keys.list": lambda: [{"name": f"Key {i}", "last_used": AT} for i in range(n)],
                           "capabilities.list": lambda: [{"id": f"c{i}", "title": both(LONG), "allowed": True, "tools": ["a"]} for i in range(min(n, 12))]},
             "nix.energy@1": {"keep_awake.get": lambda: {"awake": False, "can": True}},
-            "nix.permissions@1": {"capabilities.list": lambda: [{"id": x, "title": both(LONG), "state": y, "action": "ask", "level": "a"} for x, y in
+            "nix.permissions@1": {"capabilities.list": lambda: [{"id": x, "title": f"Permission {x}", "name": {"es": f"Permiso {x}", "en": f"Permission {x}"}, "state": y, "action": "ask", "level": "a"} for x, y in
                                                                 (("microphone", "missing"), ("screen", "granted"), ("camera", "unknown"), ("photos", "not_applicable"), *((f"p{i}", "missing") for i in range(n)))]},
             "nix.support@1": {"reports.list": self._mine("reports.list", self._reports(n))},
             "nix.guide@1": {"guides.list": lambda: [{"name": x["name"], "steps": 3} for x in named], "guides.get": lambda name: {"steps": [{"title": both(LONG), "text": both(BODY), "place": "x"}] * 3}},
