@@ -1,5 +1,5 @@
 /**
- * Iris's page, /v1/iris (the panel script the ficha's `full_access.panel` names), opened from Ajustes or from ⌘K.
+ * Iris's page, /v1/iris (the panel script the ficha's `full_access.panel` names), opened from its row in Nodos.
  *
  *   glass    what the device shows, as it is: a touch or a slide on it is a touch or a slide on the device; under it,
  *            its home, its two side buttons and the screen itself
@@ -18,6 +18,7 @@
   const { el, say, state, fail, go } = shell;
   const api = window.ech0;
   const NAME = "iris", CONTRACT = "nix.iris", SIDE = 466;
+  const NODES = "/v1/nodos";  // the page every Iris is listed on, and this one's way back
   const SLIDE = 40;          // points a finger moves before it is a slide
   const WATCH_MS = 480000;   // «this page is open» lasts ten minutes there
   const ask = (operation, args) => api.call(CONTRACT, 1, operation, args || {});
@@ -157,7 +158,7 @@
     let sure = false;
     const forget = key(say("Olvidar", "Forget"), async () => {
       if (!sure) { sure = true; forget.textContent = say("Sí, olvidarla", "Yes, forget it"); return; }
-      try { await ask("device.forget", { iris: d.iris }); go(`/v1/${NAME}`); } catch (e) { fail(e); }
+      try { await ask("device.forget", { iris: d.iris }); go(NODES); } catch (e) { fail(e); }
     }, { slot: "end" });
 
     const card = (heading, ...inside) => el("gr-card", { heading }, el("gr-stack", { gap: "0" }, ...inside));
@@ -249,9 +250,8 @@
   let holder = null;
 
   async function render(view, frame) {
-    const inside = !!wanted(view);
     frame.title = "Iris";
-    frame.back = inside ? `/v1/${NAME}` : "/v1/ajustes"; frame.backLabel = inside ? "Iris" : say("Ajustes", "Settings");
+    frame.back = NODES; frame.backLabel = say("Nodos", "Nodes");
     holder = el("div", {}, state("loading"));
     open = null; watched = { iris: "", at: 0 };
     frame.page.append(holder);

@@ -23,12 +23,12 @@
     },
     {
       "title": {
-        "es": "Verla y manejarla desde aquí",
-        "en": "See it and use it from here"
+        "es": "Verla y manejarla desde la computadora",
+        "en": "See it and use it from the computer"
       },
       "text": {
-        "es": "En Ajustes › Iris ves su pantalla en vivo. Tócala en la imagen y se toca en el aparato. Ahí también cambias el brillo, el volumen, cuándo se apaga y en qué cara empieza.",
-        "en": "In Settings › Iris you see its screen live. Touch the picture and the device is touched. There you also change the brightness, the volume, when it goes dark and the face it starts on."
+        "es": "En Nodos › Iris ves su pantalla en vivo. Tócala en la imagen y se toca en el aparato. Ahí también cambias el brillo, el volumen, cuándo se apaga y en qué cara empieza.",
+        "en": "In Nodes › Iris you see its screen live. Touch the picture and the device is touched. There you also change the brightness, the volume, when it goes dark and the face it starts on."
       }
     },
     {

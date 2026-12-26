@@ -50,7 +50,7 @@ def add(ctx: Any, window: Window, devices: Devices) -> None:
             return "The person's Iris has an old program: it cannot do this until it gets the new one."
         if not one.here:
             return ("Iris is not listening now: its screen is dark or it is off. The person can wake it with a touch, or "
-                    "let it listen in the dark (ECH0 › Settings › Iris).")
+                    "let it listen in the dark (ECH0 › Nodes › Iris).")
         return one
 
     def show(arguments: dict[str, Any]) -> str:
