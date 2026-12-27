@@ -93,7 +93,7 @@ def help_(s: Scene) -> dict:
     rows = [{"mark": "edit", "title": s.say("Un problema", "A problem"), "note": s.say("cuéntaselo a NIX", "tell NIX about it"), "do": "report:problem", "ask": s.say("¿Qué pasó?", "What happened?")},
             {"mark": "energy", "title": s.say("Una idea", "An idea"), "note": s.say("mándasela a NIX", "send it to NIX"), "do": "report:idea", "ask": s.say("¿Cuál es tu idea?", "What is your idea?")},
             {"mark": "bell", "title": s.say("Mis reportes", "My reports"), "note": s.say("y lo que te contestan", "and what they answer"), "do": "go:reports"},
-            *([{"mark": "guide", "title": s.say("Guías", "Guides"), "note": s.say("paso a paso", "step by step"), "do": "go:guides"}] if s.reach.there("nix.guide") else [])]
+            *([{"mark": "guide", "title": s.say("Areyto", "Areyto"), "note": s.say("paso a paso", "step by step"), "do": "go:guides"}] if s.reach.there("nix.guide") else [])]
     return s.list(s.say("Ayuda", "Help"), rows)
 
 
@@ -127,7 +127,7 @@ def guides(s: Scene) -> dict:
     names = {one["name"]: titled(s, one) for one in owned(s)} if s.reach.there("nix.marketplace") else {}
     rows = [{"mark": of_plugin(one["name"]) or "guide", "title": names.get(one["name"], "ECH0"), "note": s.say(f"{one['steps']} pasos", f"{one['steps']} steps"), "do": f"go:guide:{one['name']}"}
             for one in s.need("nix.guide", "guides.list", fresh=60.0) if one.get("steps") and (one.get("name") in names or one.get("name") == "ech0")]
-    return s.list(s.say("Guías", "Guides"), rows, turn="go:guides:", at=int(s.arg or 0))
+    return s.list(s.say("Areyto", "Areyto"), rows, turn="go:guides:", at=int(s.arg or 0))
 
 
 def guide(s: Scene) -> dict:
@@ -137,7 +137,7 @@ def guide(s: Scene) -> dict:
     if i < 0:
         raise Quiet("the guide is empty")
     last = i == len(steps) - 1
-    return s.plain(s.say("Guías", "Guides"), of_plugin(which) or "guide", s.words(steps[i].get("title")), s.words(steps[i].get("text")),
+    return s.plain(s.say("Areyto", "Areyto"), of_plugin(which) or "guide", s.words(steps[i].get("title")), s.words(steps[i].get("text")),
                    [(s.say("Listo", "Done"), "@back") if last else (s.say(f"Siguiente ({i + 1} de {len(steps)})", f"Next ({i + 1} of {len(steps)})"), f"step:{which}:{i + 1}")])
 
 
