@@ -5,7 +5,7 @@ nothing: where the person is lives here.
 once. `view.act` answers with what to draw after the touch; the same `turn` twice (the answer was lost) acts once.
 
 `view.sure` is a touch the device swears was a finger on its glass (the AI can touch Iris too: `iris__control`). Only such
-a touch, and only on Iris's own screens (screens/), carries the person's click on to the rest of ECH0; a face of another
+a touch, and only on Iris's own screens (features/screens, handed in by setup), carries the person's click on to the rest of ECH0; a face of another
 plugin never gets it.
 """
 
@@ -19,15 +19,12 @@ from typing import Any
 
 from ech0_plugin import File, errors
 
-from ..domain import home
-from ..domain.glass import png
-from ..domain.settings import carried
-from ..domain.view import LANGUAGES, clean, seal, words
-from .devices import Device, Devices
-from .screens import Screens
-from .screens.reach import PLUGIN
+from ...domain import home
+from ...domain.glass import png
+from ...domain.settings import carried
+from ...domain.view import LANGUAGES, clean, seal, words
+from ...ports import FACES, VERSION, Device, Devices, Door, Faces  # noqa: F401  (FACES, VERSION: their old home)
 
-FACES, VERSION = "nix.faces", 1
 WAIT_MOST = 25.0
 ACT_TIMEOUT = 20.0
 GET_TIMEOUT = 8.0
@@ -38,16 +35,18 @@ BACK, OPEN = "@back", "go:face:"
 
 
 class Window:
-    def __init__(self, ctx: Any, devices: Devices, now: Callable[[], datetime] = datetime.now) -> None:
-        self.ctx = ctx
+    def __init__(self, faces: Faces, door: Door, devices: Devices, log: Any, screens: Callable[[Window], Any],
+                 now: Callable[[], datetime] = datetime.now) -> None:
+        """`screens`: makes ECH0's own screens on Iris for this window (features/screens' Screens, from setup)."""
+        self.face_door, self.door, self.log = faces, door, log
         self.devices = devices
         self.now = now
-        self.screens = Screens(ctx, devices, lambda: self.now(), self.faces)
+        self.screens = screens(self)
 
     def told(self, payload: Any = None) -> None:
         """`FaceChanged`: a face looks different. With {"show": true} it is put on the glass."""
-        plugin = self.ctx.caller()
-        if isinstance(payload, dict) and payload.get("show") is True and plugin in self.ctx.listed(FACES, VERSION):
+        plugin = self.door.caller()
+        if isinstance(payload, dict) and payload.get("show") is True and plugin in self.face_door.listed():
             for device in list(self.devices.all.values()):
                 device.face, device.shown = plugin, None
         self.devices.tell()
@@ -121,7 +120,7 @@ class Window:
                 self._carry(one, do, value, language, sure)
             finally:
                 self.devices.tell()
-        view, _ = self.draw(one, language, self.ctx.requester())
+        view, _ = self.draw(one, language, self.door.requester())
         found = {"seen": seal(view), "view": view}
         if one.new:
             self.devices.drew(one, found["seen"])
@@ -161,7 +160,7 @@ class Window:
         elif device.whole and do.startswith(OPEN) and not self.where(device):
             device.face = do[len(OPEN):]
         elif device.whole and not self.where(device):
-            self.screens.act(device, do, value, language, self.ctx.requester(), sure)
+            self.screens.act(device, do, value, language, self.door.requester(), sure)
         elif do.startswith(home.FACE):
             device.face = do[len(home.FACE):]
         elif not do.startswith("@"):
@@ -169,15 +168,14 @@ class Window:
             if not face:
                 return
             try:
-                self.ctx.call(FACES, VERSION, "act", {"do": do, "value": value, "language": language}, plugin=face,
-                              requester=PLUGIN, timeout=ACT_TIMEOUT)
+                self.face_door.act(face, {"do": do, "value": value, "language": language}, timeout=ACT_TIMEOUT)
             except errors.CallError as err:
-                self.ctx.log.warning(f"the face of {face} refused «{do[:40]}»: {type(err).__name__}")
+                self.log.warning(f"the face of {face} refused «{do[:40]}»: {type(err).__name__}")
 
     def where(self, device: Device) -> str:
         """The plugin whose face is on; "" is Iris's own home. One that was taken out meanwhile is left; one that only
         starts again is waited for."""
-        there = self.ctx.listed(FACES, VERSION)
+        there = self.face_door.listed()
         if device.face and device.face != home.LIST and device.face not in there:
             device.face = ""
         first = device.settings["home"]
@@ -186,8 +184,8 @@ class Window:
     def faces(self, language: str) -> list[tuple[str, str, str]]:
         """Every face but this plugin's own, by its title."""
         found = []
-        for one in self.ctx.call_all(FACES, VERSION, "describe", {}, timeout=DESCRIBE_TIMEOUT):
-            if one["plugin"] == self.ctx.name:
+        for one in self.face_door.describe_all(timeout=DESCRIBE_TIMEOUT):
+            if one["plugin"] == self.face_door.me:
                 continue
             said = one["result"] if one["ok"] and isinstance(one["result"], dict) else {}
             found.append((one["plugin"], words(said.get("title"), language) or one["plugin"],
@@ -204,7 +202,7 @@ class Window:
         if not face and device.whole:
             view, refresh, problems = clean(self.screens.draw(device, language, requester), language, own=True, keep=self.devices.keep_picture)
             for problem in problems:
-                self.ctx.log.debug(f"a page of Iris: {problem}")
+                self.log.debug(f"a page of Iris: {problem}")
             if "back" not in view and device.settings["home"]:
                 view["back"] = home.HOME
             return view, refresh
@@ -227,9 +225,9 @@ class Window:
 
     def ask(self, face: str, language: str) -> tuple[dict[str, Any], float | None, list[str]]:
         """A face's view, cleaned, under the title it describes itself with."""
-        said = self.ctx.call(FACES, VERSION, "describe", {}, plugin=face, timeout=DESCRIBE_TIMEOUT)
+        said = self.face_door.describe(face, timeout=DESCRIBE_TIMEOUT)
         title = words(said.get("title"), language) if isinstance(said, dict) else None
-        answer = self.ctx.call(FACES, VERSION, "get", {"language": language}, plugin=face, timeout=GET_TIMEOUT)
+        answer = self.face_door.get(face, language, timeout=GET_TIMEOUT)
         view, refresh, problems = clean(answer, language, title=title or face, keep=self.devices.keep_picture)
         if not title:
             problems.insert(0, 'describe answers {"title": {"es": ..., "en": ...}}')

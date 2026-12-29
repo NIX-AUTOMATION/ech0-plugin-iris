@@ -13,8 +13,7 @@ from typing import Any
 from ech0_plugin import errors
 
 from ...domain.kit import Kit
-from ..devices import Device, Devices
-from .reach import Reach
+from ...ports import Device, Devices, Reach
 
 TOLD_S = 3.0
 BEEN_MOST = 20
@@ -137,7 +136,7 @@ class Scene(Kit):
         return {} if found is None else found
 
     def failed(self, what: str, err: Exception) -> None:
-        self.reach.ctx.log.warning(f"{what} from Iris was not done: {type(err).__name__}")
+        self.reach.log.warning(f"{what} from Iris was not done: {type(err).__name__}")
         self.tell(self.say("No se pudo ahora", "It was not possible now"))
 
     def later(self, name: str, waiting: str, done: str, work: Callable[[Scene], Any]) -> None:
@@ -151,7 +150,7 @@ class Scene(Kit):
                 said = work(self)
                 waits["ended"] = said if isinstance(said, str) and said else done
             except errors.CallError as err:
-                self.reach.ctx.log.warning(f"{name} from Iris was not done: {type(err).__name__}")
+                self.reach.log.warning(f"{name} from Iris was not done: {type(err).__name__}")
                 waits.update(ended=self.say("No se hizo", "It was not done"), well=False)
             finally:
                 ended.set()

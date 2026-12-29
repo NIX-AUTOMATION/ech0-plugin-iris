@@ -16,6 +16,6 @@ def test_it_has_no_row_in_settings_and_goes_back_to_nodes():
 
 
 def test_no_words_send_the_person_to_settings_for_it():
-    for path in ("guide.json", "ech0.json", "ui/screen.js", "backend/guide.txt", "backend/features/making.py"):
+    for path in ("guide.json", "ech0.json", "ui/screen.js", "backend/guide.txt", "backend/features/making/handler.py"):
         text = (PLUGIN / path).read_text(encoding="utf-8")
         assert "Ajustes › Iris" not in text and "Settings › Iris" not in text, path

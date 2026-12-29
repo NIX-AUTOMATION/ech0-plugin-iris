@@ -14,7 +14,7 @@ from typing import Any
 
 from ech0_plugin import errors
 
-PLUGIN = {"who": "plugin"}
+from ..ports import PLUGIN  # noqa: F401  (who asks: this plugin)
 FRESH_S = 2.0
 READ_S = 6.0
 WRITE_S = 20.0
@@ -24,6 +24,7 @@ BASE = "ech0.base"
 class Reach:
     def __init__(self, ctx: Any) -> None:
         self.ctx = ctx
+        self.log = ctx.log
         self.kept: dict[str, tuple[float, Any]] = {}
 
     def there(self, contract: str, version: int = 1) -> bool:
@@ -49,7 +50,7 @@ class Reach:
             answer = self._ask(contract, operation, arguments or {}, requester or PLUGIN, READ_S)
         except errors.CallError as err:
             if not isinstance(err, errors.Unavailable):
-                self.ctx.log.info(f"{contract} {operation} did not answer Iris: {type(err).__name__}")
+                self.log.info(f"{contract} {operation} did not answer Iris: {type(err).__name__}")
             answer = None
         if len(self.kept) > 200:
             self.forget()

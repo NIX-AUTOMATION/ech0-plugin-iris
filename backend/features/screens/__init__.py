@@ -1,5 +1,5 @@
 """ECH0 itself on Iris: the panel's home, V0, artifacts, Marketplace, notices, computers and settings, each a page made
-from what the other plugins answer (reach.py). One module per part has its pages (`SCREENS`), what a touch does
+from what the other plugins answer (adapters/reach.py, handed in by setup). One module per part has its pages (`SCREENS`), what a touch does
 (`ACTS`), and which of those touches change something outside Iris (`SURE`).
 
 `go:<page>[:<which>]` goes to a page and `@back` comes back to where the finger was. A touch of `SURE` counts only from
@@ -15,9 +15,8 @@ from typing import Any
 
 from ech0_plugin import errors
 
-from ..devices import Device, Devices
+from ...ports import Device, Devices, Reach
 from . import activity, artifacts, chat, computers, home, memory, more, notices, settings, store
-from .reach import Reach
 from .scene import Quiet, Scene, State
 
 PARTS = (home, chat, artifacts, store, notices, computers, settings, memory, activity, more)
@@ -32,9 +31,9 @@ EVENTS = ("SoulChanged", "ArtifactDeleted", "PluginsChanged", "PackageChanged", 
 
 
 class Screens:
-    def __init__(self, ctx: Any, devices: Devices, now: Callable[[], datetime], faces: Callable[[str], list[tuple[str, str, str]]]) -> None:
-        self.ctx, self.devices, self.now, self.faces = ctx, devices, now, faces
-        self.reach = Reach(ctx)
+    def __init__(self, reach: Reach, devices: Devices, now: Callable[[], datetime],
+                 faces: Callable[[str], list[tuple[str, str, str]]], log: Any) -> None:
+        self.reach, self.devices, self.now, self.faces, self.log = reach, devices, now, faces, log
 
     def told(self, _payload: Any = None) -> None:
         self.reach.forget()
@@ -114,7 +113,7 @@ class Screens:
                 try:
                     notices.opened(s, arg)
                 except errors.CallError as err:
-                    self.ctx.log.info(f"a notice was not marked as read: {type(err).__name__}")
+                    self.log.info(f"a notice was not marked as read: {type(err).__name__}")
             s.go(page, arg)
         elif name in ACTS and (sure or name not in SURE):
             try:

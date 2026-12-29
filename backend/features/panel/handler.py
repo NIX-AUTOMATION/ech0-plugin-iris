@@ -4,49 +4,27 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 from ech0_plugin import File, errors
 
-from ..domain.sounds import NAMED
-from .devices import Device, Devices
-from .window import Window
-
-# What the device does by itself when asked.
-DOES = ("lit", "dark", "restart", "tap", "slide", "lower", "upper", "shake", "sound", "look")
-WAYS = ("left", "right", "up", "down")
+from ...domain.device import DOES, WAYS  # noqa: F401  (their old home)
+from ...domain.sounds import NAMED
+from ...ports import Device, Devices
 
 
-def ask(devices: Devices, window: Window, device: Device, do: str, x: int = 233, y: int = 233, way: str = "left",
-        sound: str = "ding") -> None:
-    """One thing asked of the device. What changes its own pages sends a new picture too."""
-    if not device.new:
-        raise errors.Refused("this Iris has an old program")
-    if do == "home":
-        device.face, device.shown = "", None
-        window.screens.home(device)
-        devices.order(device, "home")
-        devices.tell()
-        return
-    if do == "update":
-        if not devices.update(device):
-            raise errors.Refused("it has the newest program")
-        return
-    if do == "tap":
-        devices.order(device, do, x=x, y=y)
-    elif do == "slide":
-        devices.order(device, do, way=way)
-    elif do == "sound":
-        devices.order(device, do, notes=NAMED[sound])
-    else:
-        devices.order(device, do)
-    if do in ("tap", "slide", "lower", "upper", "lit"):
-        devices.look(device)
+class Glass(Protocol):
+    """What the page needs of the device's window (features/window's Window, handed in by setup)."""
+
+    def faces(self, language: str) -> list[tuple[str, str, str]]: ...
+
+    def where(self, device: Device) -> str: ...
 
 
 class Panel:
-    def __init__(self, devices: Devices, window: Window) -> None:
-        self.devices, self.window = devices, window
+    def __init__(self, devices: Devices, window: Glass, ask: Callable[..., None]) -> None:
+        """`ask`: one thing asked of a device (features/asking's Asking.ask, handed in by setup)."""
+        self.devices, self.window, self.ask = devices, window, ask
 
     def _of(self, iris: str) -> Device:
         found = self.devices.find(iris)
@@ -76,7 +54,7 @@ class Panel:
         return one.settings
 
     def do(self, iris: str, do: str, x: int = 233, y: int = 233, way: str = "left", sound: str = "ding") -> dict[str, Any]:
-        ask(self.devices, self.window, self._of(iris), do, x, y, way, sound)
+        self.ask(self._of(iris), do, x, y, way, sound)
         return {}
 
     def forget(self, iris: str) -> dict[str, Any]:

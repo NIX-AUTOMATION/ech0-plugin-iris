@@ -72,13 +72,13 @@ def last(h, operation):
 
 def watched(monkeypatch):
     """What `clean` had to leave out of the pages."""
-    found, clean = [], part("features.window").clean
+    found, clean = [], part("features.window.handler").clean
 
     def looks(*args, **kwargs):
         view, refresh, problems = clean(*args, **kwargs)
         found.extend(problems)
         return view, refresh, problems
-    monkeypatch.setattr(part("features.window"), "clean", looks)
+    monkeypatch.setattr(part("features.window.handler"), "clean", looks)
     return found
 
 

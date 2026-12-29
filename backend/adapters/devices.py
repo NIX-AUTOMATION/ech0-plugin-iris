@@ -1,18 +1,17 @@
 """Every Iris that came in: where it is, how it behaves, what it said of itself, what it is asked to do and the last
-picture of its glass. What has to outlive a restart (its name, its settings) is one small file in the data folder."""
+picture of its glass: the link to the device. What has to outlive a restart (its name, its settings) is one small file
+in the data folder (device_file.py, ports.DeviceFile)."""
 
 from __future__ import annotations
 
-import json
-import os
 import threading
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import Any
 
 from ..domain import settings
+from ..ports import DeviceFile
 
 DEVICES_MOST = 16
 HERE_S = 10.0          # between two questions of a device that listens; each stays open up to 25 s
@@ -20,7 +19,6 @@ WATCHED_S = 600.0      # somebody has the page of the device open
 ORDER_S = 20.0         # an order nobody took in this time is dropped: a restart an hour later helps nobody
 UPDATE_S = 600.0
 PICTURES_BYTES = 8_000_000
-FIRMWARE = Path(__file__).resolve().parents[1] / "firmware.json"
 
 
 def parts(version: object) -> tuple[int, ...]:
@@ -76,8 +74,8 @@ class Device:
 
 
 class Devices:
-    def __init__(self, folder: Path, log: Any, told: Callable[[], None]) -> None:
-        self.file = Path(folder) / "devices.json"
+    def __init__(self, file: DeviceFile, log: Any, told: Callable[[], None]) -> None:
+        self.file = file
         self.log = log
         self.told = told                       # the page of ECH0 looks again
         self.changed = threading.Condition()   # every question that waits
@@ -86,31 +84,18 @@ class Devices:
         self.leaving: dict[str, threading.Timer] = {}
         self.all: OrderedDict[str, Device] = OrderedDict()
         self.pictures: OrderedDict[str, bytes] = OrderedDict()
-        for iris, kept in self._read().items():
+        for iris, kept in self.file.read().items():
             self.all[iris] = Device(iris, kept)
-        try:
-            self.firmware = json.loads(FIRMWARE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.firmware = {}
+        self.firmware = self.file.firmware()
 
     # ---- the file ------------------------------------------------------------------------------------------------------
 
-    def _read(self) -> dict[str, Any]:
-        try:
-            kept = json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return {k: v for k, v in kept.items() if isinstance(v, dict)} if isinstance(kept, dict) else {}
-
     def keep(self) -> None:
         with self.changed:
-            text = json.dumps({d.iris: {"name": d.name, "settings": d.settings, "said": d.said, "at": d.at}
-                               for d in self.all.values()}, ensure_ascii=False)
+            rows = {d.iris: {"name": d.name, "settings": d.settings, "said": d.said, "at": d.at}
+                    for d in self.all.values()}
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            new = self.file.with_suffix(".new")
-            new.write_text(text, encoding="utf-8")
-            os.replace(new, self.file)
+            self.file.write(rows)
         except OSError as err:
             self.log.warning(f"the devices could not be kept: {err}")
 

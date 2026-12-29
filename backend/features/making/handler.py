@@ -6,17 +6,17 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from typing import Any
+from collections.abc import Callable
+from typing import Any, Protocol
 
 from ech0_plugin import errors
 
-from ..domain.sounds import NAMED
-from ..domain.view import clean
-from .devices import Device, Devices
-from .panel import DOES, WAYS, ask
-from .window import FACES, VERSION, Window
+from ...domain.device import DOES, WAYS
+from ...domain.sounds import NAMED
+from ...domain.view import clean
+from ...ports import Device, Devices, Faces
 
-GUIDE = Path(__file__).resolve().parents[1] / "guide.txt"
+GUIDE = Path(__file__).resolve().parents[2] / "guide.txt"
 LINE = ("Iris is the person's round touch screen, and all of it answers to you: `iris__show` puts anything on its glass now "
         "(and can wait for the answer), `iris__look` shows you the glass, `iris__control` changes its light, sound, buttons "
         "and settings. To leave something on it for good, make a plugin that gives it a face (nix.faces@1): read "
@@ -25,13 +25,24 @@ LOOK_S = 12.0
 WAIT_MOST = 40
 
 
-def add(ctx: Any, window: Window, devices: Devices) -> None:
+class Window(Protocol):
+    """What the tools need of the device's window (features/window's Window, handed in by setup)."""
+
+    def ask(self, face: str, language: str) -> tuple[dict[str, Any], float | None, list[str]]: ...
+
+
+Tool = tuple[str, str, dict[str, Any], Callable[[dict[str, Any]], Any], bool]
+"""(name, description, input schema, handler, read only): setup adds each with `ctx.add_tool`."""
+
+
+def tools(faces: Faces, window: Window, devices: Devices, ask: Callable[..., None]) -> list[Tool]:
+    """The AI's tools over the faces, the window and the devices; `ask` is features/asking's Asking.ask."""
     def guide(_arguments: dict[str, Any]) -> str:
         return GUIDE.read_text(encoding="utf-8")
 
     def check(arguments: dict[str, Any]) -> str:
         face = str(arguments.get("face") or "")
-        there = [name for name in ctx.providers(FACES, VERSION) if name != ctx.name]
+        there = [name for name in faces.providers() if name != faces.me]
         if face not in there:
             return f"No plugin that runs now gives a face called {face!r}. These do: {', '.join(there) or 'none'}."
         language = "en" if arguments.get("language") == "en" else "es"
@@ -87,7 +98,7 @@ def add(ctx: Any, window: Window, devices: Devices) -> None:
         if one is None:
             return "No Iris has come into this ECH0 yet."
         wanted = {key: arguments[key] for key in ("light", "dark_after", "volume", "language", "reach", "home") if key in arguments}
-        if wanted.get("home") and wanted["home"] not in ctx.providers(FACES, VERSION):
+        if wanted.get("home") and wanted["home"] not in faces.providers():
             return f"No plugin gives a face called {wanted['home']!r}."
         if wanted:
             devices.set(one, wanted)
@@ -97,7 +108,7 @@ def add(ctx: Any, window: Window, devices: Devices) -> None:
             if isinstance(there, str):
                 return there
             try:
-                ask(devices, window, there, does, int(arguments.get("x", 233)), int(arguments.get("y", 233)),
+                ask(there, does, int(arguments.get("x", 233)), int(arguments.get("y", 233)),
                     arguments.get("way", "left"), arguments.get("sound", "ding"))
             except errors.CallError as err:
                 return str(err)
@@ -105,29 +116,30 @@ def add(ctx: Any, window: Window, devices: Devices) -> None:
                            "newer_program": devices.newer(one) or None}, ensure_ascii=False)
 
     closed = {"type": "object", "additionalProperties": False}
-    ctx.add_tool("guide", "Everything Iris (the person's round touch screen) can draw and tell: read it before you make a face "
-                 "or show something.", {**closed, "properties": {}}, guide, read_only=True)
-    ctx.add_tool("check", "What Iris shows for the face of a plugin, and what is wrong with it. It touches nothing.",
-                 {**closed, "required": ["face"], "properties": {
-                     "face": {"type": "string", "description": "The plugin's name"},
-                     "language": {"type": "string", "enum": ["es", "en"]}}}, check, read_only=True)
-    ctx.add_tool("look", "A picture of what Iris shows on its glass right now.", {**closed, "properties": {}}, look, read_only=True)
-    ctx.add_tool("show", "Puts a view on Iris now, over what it shows, without making a plugin: a message, a picture, a question. "
-                 "It goes away when it is touched or its time ends. With `wait` it answers what the person touched.",
-                 {**closed, "required": ["view"], "properties": {
-                     "view": {"type": "object", "description": "A view as `guide` says: {\"canvas\": [...]} or {\"pieces\": [...]}"},
-                     "seconds": {"type": "number", "description": "How long it stays (60 by default, up to 3600)"},
-                     "wait": {"type": "number", "description": f"Seconds to wait for a touch, up to {WAIT_MOST}"}}}, show)
-    ctx.add_tool("control", "Iris itself: with no arguments it tells how it is (battery, wifi, program, settings). It changes its "
-                 "light (5-100), the seconds until it goes dark (0: never), its volume (0-100), its language, whether it listens "
-                 "in the dark, and the face it starts on; and `do` asks one thing of it.",
-                 {**closed, "properties": {
-                     "light": {"type": "integer"}, "dark_after": {"type": "integer"}, "volume": {"type": "integer"},
-                     "language": {"type": "string", "enum": ["own", "es", "en"], "description": "own: the one chosen on the device"},
-                     "reach": {"type": "boolean", "description": "Listens with the screen dark, also on battery"},
-                     "home": {"type": "string", "description": "The plugin whose face it starts on; \"\" is its own home"},
-                     "do": {"type": "string", "enum": ["home", *DOES], "description": "lit and dark turn the screen on and off; "
-                            "tap, slide, lower and upper are a finger and the side buttons"},
-                     "x": {"type": "integer"}, "y": {"type": "integer"}, "way": {"type": "string", "enum": list(WAYS)},
-                     "sound": {"type": "string", "enum": list(NAMED)}}}, control)
-    ctx.add_instructions(LINE)
+    return [
+        ("guide", "Everything Iris (the person's round touch screen) can draw and tell: read it before you make a face "
+         "or show something.", {**closed, "properties": {}}, guide, True),
+        ("check", "What Iris shows for the face of a plugin, and what is wrong with it. It touches nothing.",
+         {**closed, "required": ["face"], "properties": {
+             "face": {"type": "string", "description": "The plugin's name"},
+             "language": {"type": "string", "enum": ["es", "en"]}}}, check, True),
+        ("look", "A picture of what Iris shows on its glass right now.", {**closed, "properties": {}}, look, True),
+        ("show", "Puts a view on Iris now, over what it shows, without making a plugin: a message, a picture, a question. "
+         "It goes away when it is touched or its time ends. With `wait` it answers what the person touched.",
+         {**closed, "required": ["view"], "properties": {
+             "view": {"type": "object", "description": "A view as `guide` says: {\"canvas\": [...]} or {\"pieces\": [...]}"},
+             "seconds": {"type": "number", "description": "How long it stays (60 by default, up to 3600)"},
+             "wait": {"type": "number", "description": f"Seconds to wait for a touch, up to {WAIT_MOST}"}}}, show, False),
+        ("control", "Iris itself: with no arguments it tells how it is (battery, wifi, program, settings). It changes its "
+         "light (5-100), the seconds until it goes dark (0: never), its volume (0-100), its language, whether it listens "
+         "in the dark, and the face it starts on; and `do` asks one thing of it.",
+         {**closed, "properties": {
+             "light": {"type": "integer"}, "dark_after": {"type": "integer"}, "volume": {"type": "integer"},
+             "language": {"type": "string", "enum": ["own", "es", "en"], "description": "own: the one chosen on the device"},
+             "reach": {"type": "boolean", "description": "Listens with the screen dark, also on battery"},
+             "home": {"type": "string", "description": "The plugin whose face it starts on; \"\" is its own home"},
+             "do": {"type": "string", "enum": ["home", *DOES], "description": "lit and dark turn the screen on and off; "
+                    "tap, slide, lower and upper are a finger and the side buttons"},
+             "x": {"type": "integer"}, "y": {"type": "integer"}, "way": {"type": "string", "enum": list(WAYS)},
+             "sound": {"type": "string", "enum": list(NAMED)}}}, control, False),
+    ]

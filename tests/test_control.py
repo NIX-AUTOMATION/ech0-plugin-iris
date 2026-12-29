@@ -132,8 +132,8 @@ def test_an_order_nobody_takes_is_dropped(iris, monkeypatch):
     device.ask()
     now = time.monotonic()
     panel(h, "device.do", iris="iris-1", do="restart")
-    monkeypatch.setattr("backend.features.devices.time.monotonic", lambda: now + 60, raising=False)
-    modules = [m for name, m in __import__("sys").modules.items() if name.endswith("features.devices")]
+    monkeypatch.setattr("backend.adapters.devices.time.monotonic", lambda: now + 60, raising=False)
+    modules = [m for name, m in __import__("sys").modules.items() if name.endswith("adapters.devices")]
     for module in modules:
         monkeypatch.setattr(module.time, "monotonic", lambda: now + 60)
     device.ask()
@@ -242,7 +242,7 @@ def test_the_program_this_version_names_is_one_a_device_would_take():
 
 def test_a_newer_program_is_offered_and_asked_for_once(iris):
     h, device, _ = iris
-    devices = next(m for name, m in __import__("sys").modules.items() if name.endswith("features.devices"))
+    devices = next(m for name, m in __import__("sys").modules.items() if name.endswith("adapters.devices"))
     found = [o for o in __import__("gc").get_objects() if type(o) is devices.Devices and not o.over]
     for one in found:
         one.firmware = {"version": "0.4.10", "path": "/iris/iris-0.4.10.bin", "sha256": "a" * 64, "bytes": 1}
